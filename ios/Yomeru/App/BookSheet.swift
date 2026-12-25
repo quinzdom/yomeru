@@ -29,7 +29,7 @@ struct BookSheet: View {
                 ProgressView().frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(spacing: 24) { ForEach(chapters) { row($0) } }.padding(.horizontal, 20).padding(.bottom, 32)
+                    VStack(spacing: 24) { ForEach(chapters) { row($0) } }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
                 }
             }
         }

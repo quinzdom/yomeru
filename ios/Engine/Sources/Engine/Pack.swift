@@ -183,14 +183,13 @@ public final class Pack {
     }
 
     /// The rest of the entry: what else the word means in the dictionary its first definition is from.
-    public func more(of word: Int, in use: SentenceUse? = nil) -> String? {
-        if use?.source == Self.fromNovel || word >= stored, let k = inNovel[word], let d = novel?.words[k].d, !d.isEmpty { return d.count > 1 ? d[1][0] : nil }
+    public func more(of word: Int, in use: SentenceUse? = nil) -> [String] {
+        if use?.source == Self.fromNovel || word >= stored, let k = inNovel[word], let d = novel?.words[k].d, !d.isEmpty { return d.dropFirst().map { $0[0] } }
         let shown = use?.standardMeaning ?? 0
-        let rest = record(word).dropFirst().filter { $0.first == "D" }.compactMap { line -> String? in
+        return record(word).dropFirst().filter { $0.first == "D" }.compactMap { line -> String? in
             let f = Self.fields(line), n = Self.fields(f[0].dropFirst(), ",").map { Int($0) ?? 0 }
             return n[0] == 0 && n[2] != shown ? Self.furi(f[1]).map(\.text).joined() : nil
         }
-        return rest.count > 1 ? rest.map { "・" + $0 }.joined(separator: " ") : rest.first
     }
 
     /// School year of each kanji (1 to 6, 7 for those of the later school years, 8 for the rest) and its place in the official list of that year.

@@ -450,7 +450,7 @@ struct SpeedTests {
         "new": [["id": "90からだ|躰", "w": "躰", "r": "からだ", "as": plain.words.id[known], "ask": 1]],
         "words": [
             ["id": plain.words.id[known], "c": 1, "n": 1, "s": [["f": [["これは", ""], [plain.words.w[known], "よみ"], ["だ。", ""]], "a": 3, "n": 3, "t": ["3,3,0,\(plain.words.id[known])"]]]],
-            ["id": "90からだ|躰", "c": 0, "n": 2, "s": [["f": [["僕の", ""], ["躰", "からだ"], ["。", ""]], "a": 2, "n": 1, "t": []]], "d": [["人のからだ。", "辞書"], ["・ほかの意味。", "辞書"]]],
+            ["id": "90からだ|躰", "c": 0, "n": 2, "s": [["f": [["僕の", ""], ["躰", "からだ"], ["。", ""]], "a": 2, "n": 1, "t": []]], "d": [["人のからだ。", "辞書"], ["ほかの意味。", "辞書"]]],
         ]]
     let path = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite").path
     let b = try Brain(pack: packPath, novel: JSONSerialization.data(withJSONObject: json), log: path) { (clock.now, clock.tz) }
@@ -471,7 +471,7 @@ struct SpeedTests {
         let c = await b.start()
         if c.proposal.purpose == .teach { seen.append(c.spelling) }
         if c.spelling == "躰", seen.count == 1 {
-            #expect(c.pieces.map(\.text).joined() == "僕の躰。" && c.definitions.first?.text == "人のからだ。" && c.more == "・ほかの意味。" && c.credit == "作者『本』")
+            #expect(c.pieces.map(\.text).joined() == "僕の躰。" && c.definitions.first?.text == "人のからだ。" && c.more == ["ほかの意味。"] && c.credit == "作者『本』")
         }
         if seen.count == 2 { break }
         _ = try await b.answer(c.id, .init(known: true, via: .button, revealed: true, shownAt: clock.now, revealMs: 1, gradeMs: 2), next: nil)

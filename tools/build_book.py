@@ -92,7 +92,7 @@ def meanings(items, new, words):
         rest = [t for t, in db.execute("select text from defs where word_id = ? and src = 'sankoku8' order by ord", ((new[it['id']]['like'] if it['id'] in new else it['id']),))]
         if 'd' in it:
             rest = [t for t in rest if t != it['d'][0][0]]
-            if rest: it['d'] = [it['d'][0], [' '.join('・' + t for t in rest) if len(rest) > 1 else rest[0], DICTS[0][2]]]
+            if rest: it['d'] = [it['d'][0]] + [[t, DICTS[0][2]] for t in rest]
     print(len(asked), 'asked,', sum('d' in x[0] for x in asked), 'with a meaning,', len(wrong), 'wrong'); return wrong
 
 def main():

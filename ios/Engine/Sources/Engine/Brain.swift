@@ -16,7 +16,7 @@ public struct ShownCard: Equatable, Sendable, Identifiable {
     /// Definitions for this person's band first.
     public var definitions: [Pack.Definition]
     /// The other meanings of the same entry.
-    public var more: String?
+    public var more: [String] = []
     /// A sentence that makes the meaning clear, for the answer side.
     public var example: [SentenceChooser.Piece], exampleID: Int?
     public var seed: Int
@@ -182,7 +182,7 @@ public actor Brain {
             sentence: use?.sentence, sentenceClass: use?.revealing ?? 0, seenBefore: use.map { shown.contains($0.sentence) } ?? !shown.isEmpty,
             credit: credit.label, isBook: credit.isBook,
             definitions: band <= 3 ? definitions : definitions.filter { !$0.easy } + definitions.filter(\.easy),
-            more: definitions.first?.easy == false || band > 3 ? content.more(of: word, in: use) : nil,
+            more: definitions.first?.easy == false || band > 3 ? content.more(of: word, in: use) : [],
             example: example.map { SentenceChooser.layout($0, pKnow: pKnow) } ?? [], exampleID: example?.sentence,
             seed: l.seed, isSaved: l.rest.saved.contains(word), turn: turn, isNew: l.feed.standing(of: word) == .unseen,
             measuring: proposal.purpose == .level ? l.rest.measure : nil,
@@ -195,7 +195,7 @@ public actor Brain {
         let (now, tz) = clock()
         let words = spelling.map { s in content.words.w.indices.filter { content.words.w[$0] == s } } ?? Array(content.words.w.indices)
         for w in words {
-            guard let use = content.uses(of: w).filter({ use in use.chars >= chars && (text.isEmpty || SentenceChooser.layout(use, pKnow: { _, _ in 1 }).map(\.text).joined().contains(text)) }).max(by: { $0.chars < $1.chars }) else { continue }
+            guard let use = (content.novelUses(of: w) + content.uses(of: w)).filter({ use in use.chars >= chars && (text.isEmpty || SentenceChooser.layout(use, pKnow: { _, _ in 1 }).map(\.text).joined().contains(text)) }).max(by: { $0.chars < $1.chars }) else { continue }
             let card = prepare(Proposal(word: w, purpose: .random, p: 0.5), learner, turn: learner.turns, now: now, tz: tz, only: use.sentence)
             current = card
             return card

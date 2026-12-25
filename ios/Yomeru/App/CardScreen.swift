@@ -426,7 +426,7 @@ private struct CardText: View {
                 VStack(spacing: 8) {
                     answer(JapaneseText(spelled, size: 22 * scale, relativeTo: .title2, bold: true, color: Based.ink, centered: true, typeSize: typeSize))
                     if let meaning { JapaneseText(meaning, size: 19 * scale, color: Based.ink, centered: true, typeSize: typeSize) }
-                    if let fuller { JapaneseText(fuller, size: 15.5 * scale, color: UIColor(Based.soft), centered: true, typeSize: typeSize).padding(.top, 6) }
+                    others(15.5, UIColor(Based.soft)).padding(.top, 6)
                 }
                 if showsSources { details(Based.soft, Color(Based.ink)).padding(.top, 12) }
             }
@@ -443,7 +443,7 @@ private struct CardText: View {
                 VStack(spacing: 32) {
                     answer(JapaneseText(spelled, size: 24 * scale, relativeTo: .title2, bold: true, color: .black, centered: true, typeSize: typeSize))
                     if let meaning { JapaneseText(meaning, size: 19.5 * scale, color: .black, centered: true, typeSize: typeSize) }
-                    if let fuller { JapaneseText(fuller, size: 16 * scale, color: .black, centered: true, typeSize: typeSize).padding(.top, -12) }
+                    others(16, .black).padding(.top, -12)
                 }
                 if showsSources { details(.black, .black) }
                 if let waits { Text(waits).font(Look.font((creditSize + 1) * scale)).monospacedDigit() }
@@ -457,8 +457,14 @@ private struct CardText: View {
     private var spelled: [Piece] { [Piece(text: card.spelling == card.reading ? card.reading : "\(card.spelling)　\(card.reading)", ruby: "")] }
     private var meaning: [Piece]? { card.definitions.first?.furi.map { Piece(text: $0.text, ruby: helpsReading ? $0.reading : "") } }
 
-    /// The rest of the entry, a meaning a line.
-    private var fuller: [Piece]? { card.more.map { [Piece(text: $0.replacingOccurrences(of: " ・", with: "\n・"), ruby: "")] } }
+    /// The other meanings of the entry, each on its own.
+    @ViewBuilder private func others(_ size: Double, _ color: UIColor) -> some View {
+        if !card.more.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(card.more, id: \.self) { JapaneseText([Piece(text: $0, ruby: "")], size: size * scale, color: color, centered: true, typeSize: typeSize) }
+            }
+        }
+    }
 
     private func sentence(_ text: JapaneseText) -> some View {
         text.accessibilityElement()

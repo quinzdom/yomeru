@@ -75,12 +75,12 @@ final class AppModel {
             let novel = Bundle.main.url(forResource: "book", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let b = try await Task.detached(priority: .userInitiated) { try Brain(pack: pack, novel: novel, log: log, app: version) }.value
+            _ = await b.follow(follows)
             #if DEBUG
             if let n = Self.argument("-YomeruPlay").flatMap(Int.init) { try await b.rehearse(n, level: Self.argument("-YomeruLevel").flatMap(Double.init) ?? 0) }
             if let w = Self.argument("-YomeruStage") { _ = await b.stage(spelling: w, chars: 1, text: Self.argument("-YomeruText") ?? "") } // for pictures
             if let n = Self.argument("-YomeruMeasure").flatMap(Int.init) { _ = try await b.measure(n) }
             #endif
-            _ = await b.follow(follows)
             brain = b
             if let d = try? await b.done() { (day, done, reviewed, toReview) = d }
             markReached() // before the first card: no reward for what was done earlier

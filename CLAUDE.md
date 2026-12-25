@@ -1,6 +1,6 @@
 # Yomeru — Compute & Coordination Notes (for Claude Code)
 
-Read `DESIGN.md` for architecture. This file documents local compute safeguards set up on 2026-12-23 so agents don't thrash the 16 GB / 8-core fanless M3 MacBook Air.
+Read `DESIGN.md` for architecture. Private GitHub repository: quinzdom/yomeru (code and documents only; never commit `data/`, the packs or fonts). This file documents local compute safeguards set up on 2026-12-23 so agents don't thrash the 16 GB / 8-core fanless M3 MacBook Air.
 
 ## Active Compute Safeguards
 - **Always wrap heavy commands (>20s CPU or >500 MB RAM) in `tools/heavy.sh`.**
