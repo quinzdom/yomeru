@@ -1,0 +1,18 @@
+# The user's own books, dictionaries, decks, answers and everything made from them stay on the Mac.
+data/
+ios/Yomeru/Resources/pack.sqlite
+ios/Yomeru/Resources/book.json
+ios/Yomeru/Resources/*.otf
+*.sqlite*
+*.anki2*
+tools/bench/.cache/
+tools/easy_defs.tsv
+appstore/source/*.wav
+appstore/trailers/
+.build/
+.swiftpm/
+__pycache__/
+xcuserdata/
+.DS_Store
+*.log
+appstore/source/vo/

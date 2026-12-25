@@ -1,0 +1,52 @@
+{
+  "about": "Every number about people that real learners can tell us. status: guess = our first guess, published = from the source named, measured = from real learners. Replace value, source and status; the names stay.",
+  "seconds": {
+    "firstPass": { "value": 7.5,  "status": "guess", "source": "Median seconds: look, tap, 読めた on a word seen for the first time. A little under reviewPass; Anki logs do not separate it." },
+    "reviewPass": { "value": 8.8,  "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23: a passed review costs 10 s. Taken as the average card of the middle person; divided by 1.13 to get the median card at spread 0.5." },
+    "miss": { "value": 18.5, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23: a missed new word costs 51 s on its first day, less three passes of 10 s = 21 s; divided by 1.13. Later misses were not measured separately and use the same number (87 learners earlier: 14)." },
+    "spread":     { "value": 0.5,  "status": "guess", "source": "Sd of ln(seconds) between cards of one person." },
+    "personSpread": { "value": 0.5, "status": "measured", "source": "The same 87: sd of ln(mean seconds) between people is 0.50 for a pass, 0.47 for a miss." }
+  },
+  "taps": {
+    "slip":      { "value": 0.02, "status": "guess", "source": "DESIGN.md, Settled 4: a wrong tap on a card that was known. First-time cards use the slip rate of tools/bench/learner_kit.js (0.01, sloppy 0.06 to 0.12)." },
+    "sloppySlip": { "value": 0.09, "status": "guess", "source": "Middle of the range of the sloppy type in tools/bench/learners.js." },
+    "guess":     { "value": [0.02, 0.05, 0.15], "status": "guess", "source": "DESIGN.md, Settled 4: 読めた on a forgotten word, by sentence class (gives little away, ordinary, revealing)." },
+    "sentenceShare": { "value": [0.4, 0.45, 0.15], "status": "guess", "source": "Share of the classes among sentences, as in tools/bench/learner_kit.js." }
+  },
+  "memory": {
+    "personSpread": { "value": 0.7, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23: the factor on how long words last is 0.37, 0.82 and 2.23 for the 10th, 50th and 90th person, sixfold; ln(2.23 / 0.37) / 2.56 = 0.70. Sd between people of ln(strength of a new memory). The middle, 0.82, has no parameter: the recall curve below sets the level." },
+    "wordSpread":   { "value": 0.6, "status": "guess", "source": "Sd between words of ln(strength of a new memory), for one person." },
+    "hardness":     { "value": 0.35, "status": "guess", "source": "ln(strength) lost per sd of b above the person's level, counted from one sd above it, where most taught words are." },
+    "stepMiss":     { "value": 0.37, "status": "published", "source": "fsrs-rs 5.1.0 simulator defaults, copied in engine/fsrs.js (STEP_GRADES): Again after Again within the same day, new words." },
+    "stepMissRelearn": { "value": 0.22, "status": "published", "source": "The same table, for a word forgotten after it had been learned." },
+    "notTaken":     { "value": 0.1, "status": "guess", "source": "Recall left when a look at the answer did not stick (see stepMiss)." },
+    "firstNightLoss": { "value": 0.18, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23: recall of a word missed at first sight and shown is 65, 53, 44, 36, 29% after 1 day, 3-4 days, 1, 2 and 3-6 weeks. Share lost over the night after a word was first learned, on top of every law, until it is recalled after a night. With learnedHalfLife the FSRS law gives 64, 52, 45, 37, 27%. selftest.test.js checks this." },
+    "learnedHalfLife": { "value": 60, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23, the same curve. Days. Extra fading of a word recalled on its first day but not yet after a night; 0 switches it off. Fitted with firstNightLoss. Beyond six weeks nothing was measured." },
+    "freshHalfLife": { "value": 7, "status": "guess", "source": "Days. The same for a word whose answer was seen but which has not been recalled even once since; 0 switches it off. The learners above had all repeated the word on the first day. A study of words practised in one session found 16 to 28% left after a week (Cambridge, S0272263118000219, in research/notes/teach.md)." },
+    "sameDayMax": { "value": 1.5, "status": "guess", "source": "The most that repeating a word on one day can multiply its strength. FSRS-6 gives 1.4 for the usual two repeats of a new word. Without a limit, 30 repeats in half an hour gave 6 to 9 times." },
+    "fsrsSpread":   { "value": 0.5, "status": "guess", "source": "Share of PARAM_SPREAD (fsrs-rs 5.1.0, fitted parameters of Anki users) that is real difference between people; the rest is taken for fitting noise." },
+    "halfLife": { "value": 10, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23, closest fit to the same curve, still NOT a match: 75, 61, 48, 31, 14% against 65, 53, 44, 36, 29. Half-life law: days until half is lost after the first day, before firstNightLoss. No value follows both ends of the real curve." },
+    "halfLifeGrowth": { "value": 3.0, "status": "guess", "source": "Half-life law: a pass at recall 0.85 multiplies the half-life by 1 + this. Set so that words scheduled by standard FSRS at 0.80 are recalled about 70 to 80% of the time, as in section 1 of research/learners_memory.md." },
+    "growthSpread": { "value": 0.25, "status": "guess", "source": "Sd between people of ln(growth), half-life and power laws." },
+    "powerScale": { "value": 0.95, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23, the same curve: with powerSpeed 0.3 and firstNightLoss 67, 53, 44, 34, 23% are left. Power law (1 + t/T)^-a: T in days after the first day." },
+    "powerSpeed":   { "value": 0.3, "status": "measured", "source": "133 real Anki learners of Japanese, 2026-12-23, the same curve, see powerScale. Power law: a, the forgetting speed of the middle person." },
+    "powerSpeedSpread": { "value": 0.45, "status": "guess", "source": "Sd between people of ln(a). Forgetting speed is a stable personal trait (van Rijn and others), but this size is a guess." },
+    "powerGrowth": { "value": 3.0, "status": "guess", "source": "Power law: a pass at lag t multiplies T by 1 + this * (t/T)^0.4, the last factor at most 2. Set as above." }
+  },
+  "life": {
+    "minutes":       { "value": 10, "status": "guess", "source": "Median minutes on a day of use." },
+    "minutesSpread": { "value": 0.5, "status": "guess", "source": "Sd between people of ln(minutes)." },
+    "daySpread":     { "value": 0.5, "status": "guess", "source": "Sd between days of ln(minutes)." },
+    "dayOff":        { "value": [0.05, 0.4], "status": "guess", "source": "Chance of a day without the app, spread evenly between people." },
+    "twoSessions":   { "value": 0.4, "status": "guess", "source": "Chance that a day has two sessions." }
+  },
+  "outside": {
+    "wordsPerDay": { "value": 1.0, "status": "guess", "source": "Words learned outside the app per day. They count for every feed alike and are not credited to it." },
+    "transfer":    { "value": 0.05, "status": "guess", "source": "Relatives (a shared kanji with the same reading) learned for free per word learned in the app. Evidence is weak: research/notes/memory.md. 0 switches it off." },
+    "kinBoost":    { "value": 0.1, "status": "guess", "source": "Gain in ln(strength of a new memory) per relative already learned in the app, at most 3 relatives." }
+  },
+  "quit": {
+    "missShare": { "value": [0.05, 0.2, 0.35, 0.5], "status": "published", "source": "Pelánek and others, FIMU-RS-2016-02, about 37,000 people learning geography, assigned at random; table in research/notes/teach.md." },
+    "stay":      { "value": [0.892, 0.87, 0.84, 0.812], "status": "published", "source": "The same table: share still there after ten answers. The difference between the groups had gone after 100 answers, so nothing later is modelled." }
+  }
+}

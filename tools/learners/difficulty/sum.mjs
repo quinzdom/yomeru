@@ -1,0 +1,4 @@
+import fs from 'node:fs';import * as L from './load.mjs';const pre=process.argv[2],ref=process.argv[3]||'b',flt=process.argv[4];const O={};for(let f=0;f<5;f++)for(const [k,v] of Object.entries(JSON.parse(fs.readFileSync(pre+'_'+f+'.json'))))(O[k]??=[]).push(...v);
+const P=(n,key)=>{const m=new Map();for(const r of O[n]){if(flt&&r.basis!==flt)continue;if(!Number.isFinite(r[key]))continue;const q=m.get(r.user)||[0,0];q[0]+=r[key]*r.n;q[1]+=r.n;m.set(r.user,q);}return new Map([...m].map(([u,q])=>[u,q[0]/q[1]]));};
+const d=(a,b)=>[...a].filter(([u])=>b.has(u)).map(([u,v])=>v-b.get(u));const R=(v,k)=>L.fmt(L.range(v),k);
+for(const n of Object.keys(O))console.log(n.padEnd(18),'ll',R([...P(n,'ll').values()],4),'auc',R([...P(n,'auc').values()],3),'| minus '+ref+': ll',R(d(P(n,'ll'),P(ref,'ll')),4),'auc',R(d(P(n,'auc'),P(ref,'auc')),3));

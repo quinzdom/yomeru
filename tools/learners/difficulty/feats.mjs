@@ -1,0 +1,21 @@
+const isKana=x=>x.nk===0;
+export const F={ // name -> list of functions (a group enters together)
+ b:[x=>x.b],
+ frequency:[x=>x.xz],
+ teachers:[x=>x.tk?x.t:0,x=>+!x.tk],
+ JLPT:[x=>x.jl?x.jl-3:0,x=>+!x.jl],
+ school:[x=>x.gk?x.g:0,x=>+!x.gk],
+ gradeKanji:[x=>x.nk?x.kg:0],
+ rareKanji:[x=>x.nk?x.kf:0],
+ oneKanji:[x=>+(x.nk===1)],
+ threeKanji:[x=>+(x.nk>=3)],
+ onShare:[x=>x.nk?(x.on||0):0],
+ kango:[x=>+(x.origin==='kango')],
+ mixed:[x=>+(x.origin==='mixed')],
+ loanword:[x=>+(x.origin==='gairaigo')],
+ kanaWago:[x=>+(isKana(x)&&x.origin!=='gairaigo')],
+ length:[x=>x.len-3.5],
+ bSquare:[x=>x.b*x.b/4],
+ verb:[x=>+/動詞/.test(x.pos)&&!/副詞/.test(x.pos)&&!/形容動詞/.test(x.pos)&&/[うくぐすつぬぶむる]$/.test(x.w)?1:0],
+ adverb:[x=>+/副詞|接続/.test(x.pos)],
+};

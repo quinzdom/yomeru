@@ -1,0 +1,32 @@
+// Q4 links between words that share a kanji.  node q4.mjs [file]   (file: only decks whose front is known)
+import * as L from './load.mjs';import * as M from './model.mjs';import {F} from './feats.mjs';import {MIX} from './crowd.mjs';import {population} from './people.mjs';import fs from 'node:fs';M.O.tau=.7;
+const S=M.prep(L.answers().series.filter(L.keep)),W=L.words;const names=[...MIX,'rareKanji','frequency'],fsx=names.flatMap(k=>F[k]),p=fsx.length;
+const only=process.argv[2];const B=[[],[]]; // honest logits: [with word difficulty learned from other people, without]
+for(let f=0;f<5;f++){const tr=S.filter(s=>s.pf!==f),te=S.filter(s=>s.pf===f),pm=population(tr,fsx),rows=JSON.parse(fs.readFileSync('q5_'+f+'.json')).filter(r=>r.m==='mix+others');
+ te.forEach((s,k)=>{const r=rows[k];if(r.user!==s.user||r.n!==s.N||r.rows.some((x,i)=>x[3]!==s.word[i]))throw 'order';const X=M.design([s],fsx)[0],off=[Float64Array.from(r.rows,x=>x[4]),M.lin(s,X,pm.w)];const a=S.indexOf(s);
+  off.forEach((o,b)=>{const E=new Float64Array(s.N);for(let q=0;q<5;q++){const ix=[];for(let i=0;i<s.N;i++)if(s.fold[i]!==q)ix.push(i);const P=p+1,Z=new Float64Array(ix.length*P);ix.forEach((i,t)=>{for(let j=0;j<p;j++)Z[t*P+j]=X[i*p+j];Z[t*P+p]=o[i];});
+    const t={user:s.user,N:ix.length,M:s.M,k:Int32Array.from(ix,i=>s.k[i]),f:Float64Array.from(ix,i=>s.f[i]),Y:Uint8Array.from(ix,i=>s.Y[i])};const w0=new Float64Array(P);w0[p]=1;const R=M.fitShared([t],[Z],[new Float64Array(t.N)],P,{ridge:[...Array.from(pm.D,v=>1/v),1/.09],w0,start:w0,it:25,want:true}),c=R.C[0];
+    for(let i=0;i<s.N;i++)if(s.fold[i]===q){let z=c[s.k[i]]*(1-s.f[i])+c[s.k[i]+1]*s.f[i]+R.w[p]*o[i];for(let j=0;j<p;j++)z+=R.w[j]*X[i*p+j];E[i]=z;}}
+   B[b][a]=E;});});}
+const f=(v,k=3)=>L.fmt(L.range(v),k);
+const users=[...new Set(S.map(s=>s.user))];const boot=(P,g)=>{const u=[...P.values()],r=L.mulberry(3),o=[];const one=v=>g(v);const m=one(u);for(let t=0;t<2000;t++)o.push(one(u.map(()=>u[Math.floor(r()*u.length)])));o.sort((a,b)=>a-b);return m.toFixed(3)+' ['+o[100].toFixed(3)+', '+o[1899].toFixed(3)+']';};
+const share=(a,b)=>W[a].uk.some(k=>W[b].uk.includes(k)),same=(a,b)=>W[a].comps.some(k=>W[b].comps.includes(k));
+['with word difficulty from other people','without it'].forEach((t,b)=>{const T={};
+ S.forEach((s,a)=>{if(only&&s.basis!==only)return;const E=B[b][a],pr=E.map(M.sig),res=pr.map((x,i)=>s.Y[i]-x),pos=new Map();for(let j=0;j<s.N;j++){const w=s.word[j],seen=new Set();
+   for(const k of W[w].uk)for(const i of pos.get(k)||[])seen.add(i);
+   for(const i of seen){const dc=s.seq[j]-s.seq[i],dd=s.day[j]-s.day[i];const g=dc<=200&&dd<=30?(dc<=20?'near, within 20 cards':'near, 21-200 cards'):dc>200&&dd>30?'far':null;if(!g)continue;const kind=same(w,s.word[i])?'same reading':'other reading';
+     let c=-1,bd=9;for(let q=Math.max(0,i-20);q<=Math.min(j-1,i+20);q++){if(q===i||share(s.word[q],w))continue;const d=Math.abs(pr[q]-pr[i]);if(d<bd){bd=d;c=q;}}if(c<0)continue;
+     for(const key of [g+' | '+kind,(g.startsWith('near')?'near, all':'far')+' | any reading']){const m=T[key]??=new Map();let u=m.get(s.user);if(!u)m.set(s.user,u=[0,0,0,0,0]);const h=pr[j]*(1-pr[j]);u[0]+=res[i]*res[j];u[1]+=res[i]**2*h;u[2]+=res[c]*res[j];u[3]+=res[c]**2*h;u[4]++;}}
+   for(const k of W[w].uk){let l=pos.get(k);if(!l)pos.set(k,l=[]);l.push(j);}}});
+ console.log('\n== '+t+': change in the later word\'s miss logit per unit of (missed minus expected) of the partner');
+ for(const k of Object.keys(T).sort()){const m=T[k],big=[...m.values()].filter(u=>u[4]>=100);const pool=(i,j)=>v=>{let a=0,b=0;for(const u of v){a+=u[i];b+=u[j];}return a/b;};
+  console.log(k.padEnd(42),'pairs',[...m.values()].reduce((a,u)=>a+u[4],0),'| pooled: partner',boot(m,pool(0,1)),'control',boot(m,pool(2,3)),'difference',boot(m,v=>pool(0,1)(v)-pool(2,3)(v)),'| person mean (100+ pairs) difference',f(big.map(u=>u[0]/u[1]-u[2]/u[3])));}});
+// a kanji effect per person learned as the answers come in; judged on the answers themselves, sizes chosen on other people
+const G=[0,.15,.3,.45,.6,.8,1.1];
+function control(s,E){const w=Int32Array.from(s.word);for(let a=0;a<s.N;a+=20){const ix=[];for(let i=a;i<Math.min(s.N,a+20);i++)if(W[s.word[i]].nk)ix.push(i);ix.sort((x,y)=>E[x]-E[y]);for(let q=0;q+1<ix.length;q+=2){w[ix[q]]=s.word[ix[q+1]];w[ix[q+1]]=s.word[ix[q]];}}return w;}
+function run(s,E,sk,sr,word,far){const st=new Map(),z=new Float64Array(s.N);let q=0;const keys=w=>{const x=W[w],o=[];if(sk)for(const k of x.uk)o.push(['k'+k,sk*sk,x.uk.length]);if(sr)for(const k of x.comps)o.push([k,sr*sr,x.comps.length]);return o;};
+ const get=([k,v])=>st.get(k)||st.set(k,[0,v]).get(k);const upd=(i,z0)=>{const ks=keys(word[i]);if(!ks.length)return;let V=0,m=0;for(const k of ks){const t=get(k);V+=t[1]/k[2]**2;m+=t[0]/k[2];}const P=M.sig(E[i]+m),h=P*(1-P),g=(s.Y[i]-P)/(1+h*V);for(const k of ks){const t=get(k),a=t[1]/k[2];t[0]+=a*g;t[1]-=a*a*h/(1+h*V);}};
+ for(let j=0;j<s.N;j++){if(far)while(q<j&&s.seq[j]-s.seq[q]>200&&s.day[j]-s.day[q]>30)upd(q++);let m=0;for(const k of keys(word[j])){const t=st.get(k[0]);if(t)m+=t[0]/k[2];}z[j]=E[j]+m;if(!far)upd(j);}return z;}
+['with word difficulty from other people','without it'].forEach((t,b)=>{console.log('\n== kanji effect learned per person, '+t);for(const far of [false,true])for(const ctl of [false,true]){const R=[];for(const sk of G)for(const sr of G){if(sr&&!sk&&sr>.8)continue;R.push({sk,sr,l:S.map((s,a)=>{const E=B[b][a],z=run(s,E,sk,sr,ctl?control(s,E):s.word,far);const seg=[[0,200],[200,1000],[1000,1e9]].map(([x,y])=>{let v=0,n=0;for(let i=x;i<Math.min(y,s.N);i++){v-=M.ll(s.Y[i],z[i]);n++;}return n>=50?v/n:NaN;});return {ll:M.meanLL(s,z),auc:null,seg,z};})});}
+  const base=R[0],best=[];const d=[],seg=[[],[],[]],da=[];for(let f=0;f<5;f++){let m=null;for(const r of R){const v=M.PP(S.filter(s=>s.pf!==f),r.l.filter((_,a)=>S[a].pf!==f).map(x=>x.ll)).reduce((a,b)=>a+b,0);if(!m||v<m.v)m={v,r};}best.push(m.r.sk+'/'+m.r.sr);S.forEach((s,a)=>{if(s.pf!==f)return;if(only&&s.basis!==only){d[a]=da[a]=NaN;seg.forEach(x=>x[a]=NaN);return;}const l=m.r.l[a],o=base.l[a];d[a]=l.ll-o.ll;l.seg.forEach((x,q)=>seg[q][a]=x-o.seg[q]);da[a]=M.auc(s,l.z)-M.auc(s,o.z);});}
+  console.log((far?'only from answers over 200 cards and 30 days ago':'from all earlier answers').padEnd(48),ctl?'CONTROL':'real   ','size kanji/reading per fold',best.join(' '),'log loss',f(M.PP(S,d),4),'AUC',f(M.PP(S,da),4),'| first 200',f(M.PP(S,seg[0]),4),'200-1000',f(M.PP(S,seg[1]),4),'over 1000',f(M.PP(S,seg[2]),4));}});

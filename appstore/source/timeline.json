@@ -1,0 +1,94 @@
+{
+ "brainrot": {
+  "total": 22.61,
+  "line": {
+   "a": [
+    0.15,
+    2.287,
+    "P O V. You studied Japanese for five years."
+   ],
+   "b": [
+    2.337,
+    3.622,
+    "Bro, what does this say?"
+   ],
+   "c": [
+    3.792,
+    4.712,
+    "Um. Fish?"
+   ],
+   "d": [
+    4.962,
+    6.857,
+    "It's saba. Mackerel. You are cooked."
+   ],
+   "e": [
+    7.057,
+    8.76,
+    "This app finds every word you cannot read."
+   ],
+   "f": [
+    8.91,
+    9.945,
+    "Know it? Swipe up."
+   ],
+   "g": [
+    10.095,
+    11.441,
+    "No clue? Swipe left."
+   ],
+   "h": [
+    11.591,
+    13.876,
+    "Up. Up. Up. Left. Up."
+   ],
+   "i": [
+    14.026,
+    15.046,
+    "Plus one thousand aura."
+   ],
+   "j": [
+    15.216,
+    16.542,
+    "It even tells you your grade level."
+   ],
+   "k": [
+    16.712,
+    18.392,
+    "Junior high. Emotional damage."
+   ],
+   "l": [
+    18.642,
+    21.655,
+    "Yomeru. Stop scrolling. Actually, keep scrolling."
+   ]
+  },
+  "swipes": [
+   11.637,
+   12.117,
+   12.574,
+   13.031,
+   13.556
+  ]
+ },
+ "tasteful": {
+  "total": 26.0
+ },
+ "best": {
+  "total": 27.6,
+  "beat": 0.6,
+  "misses": [
+   4.2,
+   7.2
+  ],
+  "known": [
+   9.6,
+   10.2,
+   10.8,
+   11.1,
+   11.4,
+   11.7
+  ],
+  "read": 14.4
+ }
+}

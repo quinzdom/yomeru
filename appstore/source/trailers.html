@@ -1,0 +1,151 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Yomeru trailers</title>
+<style>@font-face{font-family:FG;font-weight:700;src:url(FoundersGrotesk-Bold.otf)}@font-face{font-family:FG;font-weight:300;src:url(FoundersGrotesk-Light.otf)}body{margin:0;background:#222}</style><canvas id="c"></canvas>
+<script>
+// Everything is drawn from the time alone: frame(t) gives the picture at t seconds. The cards are photographs of the app.
+const W0 = 886, H = 1920, cv = document.getElementById('c'), g = cv.getContext('2d')
+let W = W0, X = 0, draw, TL, D, I = {}
+const BLUE = '#0091ff', JP = '"Hiragino Sans"', SANS = 'FG,"Hiragino Sans",sans-serif', SERIF = '"Hiragino Mincho ProN",serif', EMOJI = '"Apple Color Emoji"'
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), on = (t, a, b) => t >= a && t < b
+const p = (t, a, d) => clamp((t - a) / d), out = x => 1 - (1 - x) ** 3, io = x => x * x * (3 - 2 * x), lerp = (a, b, x) => a + (b - a) * x
+const back = x => x >= 1 ? 1 : 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2, rand = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s) }
+const vis = (t, a, b, f = 0.35) => Math.min(p(t, a, f), 1 - p(t, b - f, f))
+function text(s, x, y, size, { fill = '#fff', font = SANS, weight = 700, align = 'center', stroke, line = size * 0.16, alpha = 1, scale = 1, rot = 0 } = {}) {
+  if (alpha <= 0) return
+  g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(rot); g.scale(scale, scale); g.font = `${weight} ${size}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'
+  s.split('\n').forEach((l, i, a) => { const dy = (i - (a.length - 1) / 2) * size * 1.12; if (stroke) { g.strokeStyle = stroke; g.lineWidth = line; g.lineJoin = 'round'; g.strokeText(l, 0, dy) } g.fillStyle = fill; g.fillText(l, 0, dy) }); g.restore()
+}
+const rect = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h) }
+const round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r) }
+/// The whole width in the colour of the card, and the app's screen in the middle.
+function screen(n, dx = 0, dy = 0) { const i = I[n]; rect(i.ground, dx, dy, W, H + 1); g.drawImage(i, X + dx, dy, W0, H) }
+/// From card a to card b as the app does it: both move as one strip, the ring and the hints stay.
+function swipe(a, b, q, dir) {
+  if (q <= 0) return screen(a); if (q >= 1) return screen(b)
+  const e = out(q), ox = dir === 'left' ? -W : 0, oy = dir === 'up' ? -H : 0
+  screen(a, ox * e, oy * e); screen(b, ox * e - ox, oy * e - oy)
+  const i = I[b], k = i.naturalHeight / H
+  if (I[a].ground === i.ground) { rect(i.ground, X, 0, W0, 105); g.drawImage(i, 0, 0, i.naturalWidth, 105 * k, X, 0, W0, 105); rect(i.ground, X, 1500, W0, H - 1500); g.drawImage(i, 0, 1500 * k, i.naturalWidth, (H - 1500) * k, X, 1500, W0, H - 1500) }
+}
+function phone(n, cx, cy, w, border = '#111') { const h = w * H / W0; g.save(); round(cx - w / 2, cy - h / 2, w, h, w * 0.13); g.save(); g.clip(); rect(I[n].ground, cx - w / 2, cy - h / 2, w, h); g.drawImage(I[n], cx - w / 2, cy - h / 2, w, h); g.restore(); g.lineWidth = w * 0.022; g.strokeStyle = border; g.stroke(); g.restore() }
+function finger(x, y, a, s = 1) { g.save(); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 46 * s, 0, 7); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(); g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke(); g.restore() }
+function icon(cx, cy, s, rot = 0) { if (s < 1) return; g.save(); g.translate(cx, cy); g.rotate(rot); round(-s / 2, -s / 2, s, s, s * 0.225); g.clip(); g.drawImage(I.icon, -s / 2, -s / 2, s, s); g.restore() }
+
+// ---------- 1. Brain rot
+const SAYS = { a: ['POV:', 'you', 'studied', 'Japanese', 'for', '5 YEARS'], b: ['bro', 'what', 'does', 'this', 'SAY 💀'], c: ['um…', 'FISH?? 🐟'], d: ["IT'S", 'SABA', 'mackerel', 'YOU ARE', 'COOKED 🔥'], e: ['this app', 'finds', 'EVERY', 'WORD', "YOU CAN'T", 'READ'], f: ['know it?', 'SWIPE', 'UP ⬆️'], g: ['no clue?', 'SWIPE', 'LEFT ⬅️'], h: ['UP', 'UP', 'UP', 'LEFT 💀', 'UP'], i: ['+1000', 'AURA ✨'], j: ['it even', 'tells you', 'your', 'GRADE LEVEL'], k: ['JUNIOR HIGH 😭', 'EMOTIONAL', 'DAMAGE'], l: ['YOMERU', 'stop scrolling', 'ACTUALLY', 'KEEP', 'SCROLLING'] }
+const SPLIT = 1130
+function runner(t) { // the game at the bottom that keeps the eyes busy
+  const top = SPLIT, h = H - SPLIT, hy = top + 190, cx = W / 2, s = g.createLinearGradient(0, top, 0, hy)
+  g.save(); g.beginPath(); g.rect(0, top, W, h); g.clip()
+  s.addColorStop(0, '#5b2bff'); s.addColorStop(1, '#ff5fa8'); g.fillStyle = s; g.fillRect(0, top, W, 200)
+  g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(cx, hy - 10, 95, 0, 7); g.fill()
+  for (let i = 0; i < 14; i++) { const x = ((i * 97 - t * 25) % (W + 200) + W + 200) % (W + 200) - 100, b = 50 + 90 * rand(i); rect(i % 2 ? '#36157d' : '#4a1da3', x, hy - b, 78, b) }
+  rect('#1fae5a', 0, hy, W, h)
+  const at = (lane, z) => { const k = 1 / z; return [cx + lane * 250 * k * 1.25, hy + (h - 190) * k * 0.98, k] } // z from 1 (near) to far
+  const speed = 7.5
+  for (let i = 40; i >= 0; i--) { const z0 = 1 + ((i - (t * speed) % 2) * 0.55), z1 = z0 + 0.55; if (z1 < .75) continue; const a = Math.max(.7, z0), [xl, y0, k0] = at(-1.75, a), [xr] = at(1.75, a), [xl1, y1] = at(-1.75, z1), [xr1] = at(1.75, z1); g.fillStyle = i % 2 ? '#30343f' : '#3b404d'; g.beginPath(); g.moveTo(xl, y0); g.lineTo(xr, y0); g.lineTo(xr1, y1); g.lineTo(xl1, y1); g.fill() }
+  g.strokeStyle = '#fff'; g.lineWidth = 5; for (const l of [-.58, .58]) { const [a, b] = at(l, .7), [c, d] = at(l, 25); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke() }
+  const gap = 5, n = Math.floor(t * speed / gap), lane = i => Math.floor(rand(i * 3.3) * 3) - 1, safe = i => { const l = lane(i); return l === 1 ? 0 : l + 1 }
+  const here = t * speed / gap, i0 = Math.floor(here + .15), f = here + .15 - i0, me = lerp(safe(i0), safe(i0 + 1), io(clamp(f * 2.2)))
+  for (let i = n + 6; i >= n; i--) {
+    const z = 1 + (i + 1 - here) * gap * .55; if (z < .75) continue
+    const [x, y, k] = at(lane(i + 1) * 1.05, z), b = 190 * k; rect('#c81e2b', x - b / 2, y - b, b, b); rect('#ff4c58', x - b / 2, y - b, b, b * .16); text('鬱鯖躊蜘憂曖'[i % 6], x, y - b * .46, b * .6, { font: JP })
+    for (let c = 0; c < 3; c++) { const zc = z + .5 + c * .45, [u, v, m] = at(safe(i + 1) * 1.05, zc); g.fillStyle = '#ffd21f'; g.beginPath(); g.ellipse(u, v - 55 * m, 32 * m * Math.abs(Math.cos(t * 6 + c)) + 3 * m, 32 * m, 0, 0, 7); g.fill(); g.lineWidth = 5 * m; g.strokeStyle = '#c98a00'; g.stroke() }
+  }
+  const [x, y] = at(me * 1.05, 1.12), hop = Math.abs(Math.sin(t * 9)) * 26; g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x, y - 6, 74, 18, 0, 0, 7); g.fill()
+  g.save(); g.translate(x, y - 85 - hop); g.rotate(Math.sin(t * 9) * .09); rect('#000', -66, -66, 132, 132); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(-66, -66, 132, 132); text('読', 0, 4, 96, { font: JP }); rect('#000', -46, 66, 26, 18 + 14 * Math.sin(t * 18)); rect('#000', 20, 66, 26, 18 - 14 * Math.sin(t * 18)); g.restore()
+  text(`${String(Math.floor(t * 137)).padStart(5, '0')} 🪙`, W - 30, top + 45, 40, { align: 'right', stroke: '#000' }); g.restore(); rect('#000', 0, SPLIT - 6, W, 12)
+}
+function rain(t, from, e, n = 26) { for (let i = 0; i < n; i++) { const q = (t - from) * (.8 + rand(i) * .8) - rand(i + 50) * .5; if (q > 0 && q < 1.2) text([...e][i % [...e].length], rand(i + 9) * W, -80 + q * 1400, 70 + 60 * rand(i + 3), { font: EMOJI, rot: (rand(i) - .5) * 2 + q }) } }
+function brainrot(t) {
+  const L = TL.line, S = TL.swipes, st = k => L[k][0], en = k => L[k][1]
+  let z = 1, fx = W / 2, fy = 540, shake = 0
+  if (t < st('b')) z = 1.02 + .1 * p(t, 0, st('b')); else if (t < st('d')) { z = lerp(1.15, 2.7, out(p(t, st('b'), .25))) + .35 * p(t, st('b') + .3, 2.3); fx = X + 188; fy = 404 } else if (t < st('e')) { z = 1.12 - .08 * p(t, st('d'), .3); shake = 30 * (1 - p(t, st('d'), .55)) }
+  if (on(t, st('k'), en('k'))) shake = 26 * (1 - p(t, st('k'), .5))
+  const beat = (t / .4) % 1; if (t >= st('e')) z *= 1 + .025 * (1 - out(beat))
+  g.save(); g.beginPath(); g.rect(0, 0, W, SPLIT); g.clip(); g.translate(Math.sin(t * 91) * shake, Math.cos(t * 77) * shake)
+  g.translate(W / 2, 540); g.scale(z, z); g.translate(-fx, -fy); if (t >= st('j') && t < st('l')) ; else g.translate(0, -130)
+  const deck = ['kumo', 'zeitaku', 'ajisai', 'chinmoku', 'aimai', 'chuucho']
+  if (t < st('d')) screen('saba'); else if (t < st('e')) screen('saba_open')
+  else if (t < st('f')) { const q = (t - st('e')) / .21, i = Math.floor(q); swipe(deck[i % 6], deck[(i + 1) % 6], clamp((q % 1) * 1.6), i % 3 == 2 ? 'left' : 'up') }
+  else if (t < st('g')) { swipe('kumo', 'uutsu', p(t, en('f') - .38, .34), 'up') }
+  else if (t < st('h')) { swipe('uutsu', 'zeitaku', p(t, en('g') - .4, .34), 'left') }
+  else if (t < st('j')) { let i = S.filter(s => t >= s).length - 1; i = Math.max(0, i); swipe(deck[(i + 1) % 6], deck[(i + 2) % 6], p(t, S[i], .3), i === 3 ? 'left' : 'up') }
+  else if (t < st('l')) { const q = out(p(t, st('j'), .3)); screen('chinmoku'); g.save(); g.translate(0, (1 - q) * 1400); if (t >= st('k')) { g.translate(X + 64, 800); const s = lerp(1, 1.35, back(p(t, st('k'), .25))); g.scale(s, s); g.translate(-X - 64, -800) } g.translate(0, I.level.dy); screen('level'); g.restore() }
+  else { rect('#ff2e63', -900, -900, 3600, 3600); for (let i = 0; i < 20; i++) { g.save(); g.translate(W / 2, 640); g.rotate(i * Math.PI / 10 + t * .7); g.fillStyle = i % 2 ? '#ffd21f' : '#ff2e63'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-190, -1500); g.lineTo(190, -1500); g.fill(); g.restore() } }
+  g.restore()
+  g.save(); g.beginPath(); g.rect(0, 0, W, SPLIT); g.clip()
+  if (t < st('b')) { ['😭', '🇯🇵', '📚'].forEach((e, i) => text(e, W * [.16, .84, .5][i], [210, 260, 190][i] + 14 * Math.sin(t * 9 + i), 130, { font: EMOJI, rot: .2 * Math.sin(t * 7 + i * 2) })) }
+  if (on(t, st('b'), st('d'))) { text('🤨', W - 150, 240, 190, { font: EMOJI, scale: back(p(t, st('b') + .1, .25)), rot: .12 * Math.sin(t * 8) }) }
+  if (on(t, st('c'), st('d'))) text('🐟', 160, 880 - 40 * p(t, st('c'), 1), 170, { font: EMOJI, rot: Math.sin(t * 10) * .4 })
+  if (t >= st('d')) { rect(`rgba(255,0,40,${.75 * (1 - p(t, st('d'), .35))})`, 0, 0, W, SPLIT); if (t < st('e')) rain(t, st('d'), '💀🔥😭') }
+  if (on(t, st('f'), st('g'))) text('👆', W / 2 + 40, lerp(980, 420, io(p(t, en('f') - .5, .45))), 170, { font: EMOJI })
+  if (on(t, st('g'), st('h'))) text('👈', lerp(W - 120, 140, io(p(t, en('g') - .5, .45))), 830, 170, { font: EMOJI })
+  if (on(t, st('h'), st('i'))) S.forEach((s, i) => { const q = (t - s) / .5; if (q >= 0 && q < 1) text(i === 3 ? '−1 💀' : ['W', 'WW', 'WWW', '', 'GOAT 🐐'][i], W * (.3 + .4 * rand(i)), 330 - 120 * q, 110, { fill: i === 3 ? '#ff3344' : '#7dff5a', stroke: '#000', alpha: 1 - q ** 3, rot: (rand(i + 2) - .5) * .5 }) })
+  if (on(t, st('i'), st('j'))) { rain(t, st('i') - .1, '✨🗿💯', 22); text(`+${Math.round(1000 * out(p(t, st('i'), .55)))}`, W / 2, 320, 230, { fill: '#ffd21f', stroke: '#000', scale: back(p(t, st('i'), .25)), rot: -.06 }) }
+  if (on(t, st('k'), st('l'))) { rect(`rgba(255,0,40,${.6 * (1 - p(t, st('k'), .3))})`, 0, 0, W, SPLIT); rain(t, st('k'), '😭💔', 20) }
+  if (t >= st('l')) { icon(W / 2, 470, 430 * back(p(t, st('l'), .3)), .08 * Math.sin(t * 8)); text('よめる', W / 2, 830, 170, { font: JP, stroke: '#000', scale: back(p(t, st('l') + .1, .3)) }) }
+  g.restore(); runner(t)
+  for (const k in SAYS) { // captions, a word or two at a time
+    if (!on(t, st(k) - .02, k === 'l' ? TL.total : Object.keys(SAYS)[Object.keys(SAYS).indexOf(k) + 1] ? st(Object.keys(SAYS)[Object.keys(SAYS).indexOf(k) + 1]) - .02 : 99)) continue
+    const w = SAYS[k], len = w.map(x => x.length + 2), sum = len.reduce((a, b) => a + b); let at = st(k), i = 0
+    const starts = k === 'h' ? S : len.map(n => { const a = at; at += n / sum * (en(k) - st(k)); return a })
+    starts.forEach((s, j) => { if (t >= s - .02) i = j })
+    const loud = /[A-Z]{2}/.test(w[i]), q = back(p(t, starts[i] - .02, .12)); let size = loud ? 132 : 108; g.font = `700 ${size}px FG`; size = Math.min(size, size * (W0 - 70) / g.measureText(w[i]).width)
+    text(w[i], W / 2, SPLIT - 10, size, { fill: loud ? ['#ffe600', '#7dff5a', '#5ad7ff'][i % 3] : '#fff', stroke: '#000', line: size * .24, scale: .7 + .3 * q, rot: loud ? (i % 2 ? .035 : -.035) : 0 })
+  }
+}
+
+// ---------- 2. Tasteful
+function tasteful(t) {
+  const ink = '#161514', soft = '#8b8781'; rect('#fff', 0, 0, W, H)
+  const small = (s, a, b, y = 1500) => text(s, W / 2, y, 44, { fill: ink, font: SERIF, weight: 300, alpha: vis(t, a, b, .8) })
+  const line = '意味は曖昧だ。', step = 132, y0 = 380 // written downward, as in a book
+  if (t < 11.2) [...line].forEach((c, i) => {
+    const word = i === 3 || i === 4, a = io(p(t, .5 + i * .28, 1)) * (word ? 1 - io(p(t, 10.2, .9)) : lerp(1, .13, io(p(t, 4.4, 1.6))) * (1 - io(p(t, 7.4, .8))))
+    const m = io(p(t, 7.6, 2)), x = W / 2, y = y0 + i * step, k = word ? lerp(1, 2.35, m) : 1, yy = word ? lerp(y, 760 + (i - 3.5) * 300, m) : y
+    text(c, x + (c === '。' ? 42 : 0), yy - (c === '。' ? 42 : 0), 112, { fill: ink, font: SERIF, weight: 300, alpha: a, scale: k })
+  })
+  small('You have seen this word before.', 4.4, 7.8); small('You almost know it.', 8.2, 10.9)
+  if (on(t, 10.8, 17.8)) { const a = vis(t, 10.8, 17.8, .9), open = io(p(t, 12.5, .7)), rise = 40 * (1 - out(p(t, 10.8, 1.6))); g.save(); g.globalAlpha = a; phone('b_aimai', W / 2, 800 + rise, 590, '#d9d6d0'); g.globalAlpha = a * open; phone('b_aimai_open', W / 2, 800 + rise, 590, '#d9d6d0'); g.restore() }
+  small('One sentence. One word.', 11.3, 14.2, 1600)
+  if (on(t, 14.2, 17.8)) { text('It returns just before you forget.', W / 2, 1600, 44, { fill: ink, font: SERIF, weight: 300, alpha: vis(t, 14.2, 17.6, .8) }); [0, .07, .19, .42, 1].forEach((f, i) => { const a = io(p(t, 14.6 + i * .42, .5)) * (1 - p(t, 17, .7)); g.save(); g.globalAlpha = a; g.fillStyle = ink; g.beginPath(); g.arc(W / 2 - 230 + 460 * f, 1690, 7, 0, 7); g.fill(); g.restore() }) }
+  if (on(t, 17.6, 21)) { const a = vis(t, 17.7, 20.9, .9), r = io(p(t, 18.6, 1)); ['曖', '昧'].forEach((c, i) => text(c, W / 2, 650 + i * 300, 263, { fill: ink, font: SERIF, weight: 300, alpha: a }));
+    ['あ', 'い', 'ま', 'い'].forEach((c, i) => text(c, W / 2 + 178, [600, 700, 900, 1000][i], 76, { fill: ink, font: SERIF, weight: 300, alpha: a * io(p(t, 18.5 + i * .2, .6)) })); small('Until you simply read it.', 18.9, 20.9) }
+  if (t > 20.7) { const a = p(t, 20.8, 1.2) * (1 - p(t, 25.1, .8)); [...'よめる'].forEach((c, i) => text(c, W / 2 + (i - 1) * 170, 800, 160, { fill: ink, font: SERIF, weight: 300, alpha: a * io(p(t, 20.8 + i * .3, .9)) })); rect(`rgba(22,21,20,${a * .5})`, W / 2 - 60 * io(p(t, 22, 1)), 950, 120 * io(p(t, 22, 1)), 1.5); text('Read a little more every day.', W / 2, 1050, 44, { fill: soft, font: SERIF, weight: 300, alpha: a * p(t, 22.6, 1) }) }
+}
+
+// ---------- 3. Best
+function best(t) {
+  const say = (s, a, b, y = 1230, size = 88, fill = '#000') => { const q = out(p(t, a, .35)); text(s, W / 2, y + 40 * (1 - q), size, { fill, alpha: Math.min(q, 1 - p(t, b - .2, .2)) }) }
+  const day = (n, a, b) => { const q = Math.min(out(p(t, a, .3)), 1 - p(t, b - .15, .15)); if (q > 0) { g.save(); g.globalAlpha = q; rect('#000', W / 2 - 120, 1330, 240, 84); g.restore(); text(n, W / 2, 1376, 52, { alpha: q }) } }
+  const [m1, m2] = TL.misses, K = TL.known, R = TL.read, open = (n, a) => { screen(n); const q = p(t, a, .14); if (q > 0) { g.save(); g.globalAlpha = q; screen(n + '_open'); g.restore() } }
+  const deck = ['chinmoku', 'kumo', 'ajisai', 'aimai', 'zeitaku', 'chuucho', 'saba']
+  if (t < m1) { const s = 1 + .05 * io(p(t, 0, 2.6)) * (1 - io(p(t, 2.5, .5))); g.save(); g.translate(W / 2, 560); g.scale(s, s); g.translate(-W / 2, -560); open('uutsu', 3); g.restore(); if (t < .5) rect(`rgba(0,0,0,${1 - p(t, 0, .5)})`, 0, 0, W, H) }
+  else if (t < 4.75) swipe('uutsu_open', 'uutsu2', p(t, m1, .4), 'left')
+  else if (t < m2) open('uutsu2', 6)
+  else if (t < K[0]) { const q = p(t, m2, .4); if (t < 8.3) swipe('uutsu2_open', deck[0], q, 'left'); else screen(deck[0]) }
+  else if (t < 12) { const i = K.filter(s => t >= s).length - 1; swipe(deck[i], deck[i + 1], p(t, K[i], .3), 'up') }
+  else if (t < R) { const q = p(t, 12, .35); if (q < 1) swipe(deck[6], 'uutsu3', q, 'up'); else { const s = 1 + .07 * io(p(t, 12.4, 2)); g.save(); g.translate(W / 2, 540); g.scale(s, s); g.translate(-W / 2, -540); screen('uutsu3'); g.restore() } }
+  else if (t < 16.8) { // read
+    rect('#000', 0, 0, W, H); const q = out(p(t, R, .5)), s = lerp(1.5, 1, q) + .03 * p(t, R, 2.4); g.save(); g.translate(W / 2, 760); g.scale(s, s)
+    ;['憂', '鬱'].forEach((c, i) => text(c, (i - .5) * 390, 0, 380, { font: JP, weight: 700 })); ['ゆう', 'うつ'].forEach((c, i) => text(c, (i - .5) * 390, -285, 104, { font: JP, weight: 700, alpha: out(p(t, R + .3 + i * .15, .25)) })); g.restore()
+    rect(`rgba(255,255,255,${1 - p(t, R, .3)})`, 0, 0, W, H); say('Now you can read it.', R + .75, 16.9, 1230, 84, '#fff') }
+  else if (t < 19.2) { rect('#000', 0, 0, W, H); const q = out(p(t, 16.8, .5)); g.save(); g.translate(0, 700 * (1 - q)); g.globalAlpha = q; phone('stats', W / 2, 1130, 700, '#333'); g.restore(); say('Watch yourself improve.', 16.9, 19.3, 220, 78, '#fff') }
+  else if (t < 21.6) { rect('#000', 0, 0, W, H); const q = out(p(t, 19.2, .5)), z = lerp(1.0, 1.12, p(t, 19.2, 2.4)); g.save(); g.translate(W / 2, 1130); g.scale(z, z); g.translate(-W / 2, -1130); phone('kanji', W / 2 + 400 * (1 - q), 1130, 700, '#333'); g.restore(); rect('#000', 0, 0, W, 330); say('Kanji by kanji.', 19.3, 21.7, 220, 78, '#fff') }
+  else if (t < 24) { rect('#000', 0, 0, W, H); const q = out(p(t, 21.6, .5)), r = out(p(t, 21.75, .5)); g.save(); g.translate(0, 900 * (1 - q)); phone('zeitaku', W / 2 - 210, 1060, 395, '#333'); g.restore(); g.save(); g.translate(0, 900 * (1 - r)); phone('b_aimai', W / 2 + 210, 1060, 395, '#333'); g.restore(); say('Loud or quiet.', 21.7, 24.1, 330, 84, '#fff'); text('Brain rot', W / 2 - 210, 1560, 46, { alpha: q, weight: 300 }); text('Based', W / 2 + 210, 1560, 46, { alpha: r, weight: 300 }) }
+  else { rect(BLUE, 0, 0, W, H); const q = p(t, 24, .4); icon(W / 2, 640, 330 * back(q)); text('よめる', W / 2, 960, 170, { font: JP, fill: '#000', alpha: p(t, 24.3, .3) }); say('The words you can’t read.\nUntil you can.', 24.7, 30, 1220, 66); if (t < 24.25) rect(`rgba(255,255,255,${1 - p(t, 24, .25)})`, 0, 0, W, H); rect(`rgba(0,0,0,${p(t, 26.9, .65)})`, 0, 0, W, H) }
+  say('Can you read this?', .7, 3); day('Day 1', 1.4, m1); day('Day 1', 4.75, m2); say('Not yet.', 6.3, m2 + .1, 1230); say('That’s fine.\nIt comes back.', 7.7, K[0], 1230, 80)
+  K.forEach((s, i) => day('Day ' + [2, 4, 7, 11, 16, 20][i], s, K[i + 1] ?? 12.05)); day('Day 23', 12.35, R)
+}
+
+async function ready(name, w) {
+  W = w; X = (W - W0) / 2; cv.width = W; cv.height = H; TL = (await (await fetch('timeline.json')).json())[name]; draw = { brainrot, tasteful, best, algorithms }[name]; if (name === 'algorithms') [TL, D] = await Promise.all(['algorithms_time.json', 'algorithms.json'].map(async f => (await fetch(f)).json()))
+  await Promise.all(['700 80px FG', '300 80px FG'].map(f => document.fonts.load(f)))
+  const names = ['icon', 'stats', 'level', 'kanji', 'saba', 'saba_open', 'uutsu', 'uutsu_open', 'uutsu2', 'uutsu2_open', 'uutsu3', 'kumo', 'ajisai', 'chinmoku', 'aimai', 'zeitaku', 'chuucho', 'b_aimai', 'b_aimai_open']
+  await Promise.all(names.map(async n => { const i = new Image(); i.src = `screens/${n}.png`; await i.decode(); I[n] = i; const c = new OffscreenCanvas(1, 1).getContext('2d'); c.drawImage(i, 12, i.naturalHeight >> 1, 1, 1, 0, 0, 1, 1); i.ground = `rgb(${[...c.getImageData(0, 0, 1, 1).data].slice(0, 3)})` }))
+  I.level.dy = -560
+  return TL.total
+}
+function frame(t) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; draw(t); return cv.toDataURL('image/jpeg', .95).split(',')[1] }
+</script>
+<script src="algorithms.js"></script>

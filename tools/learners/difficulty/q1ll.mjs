@@ -1,0 +1,7 @@
+// one column at a time: weight learned on other people, date curve inside the person, held-out answers
+import * as L from './load.mjs';import * as M from './model.mjs';M.O.tau=.7;const S=M.prep(L.answers().series.filter(L.keep));
+const mis=(k,f)=>[x=>k(x)?f(x):0,x=>+!k(x)];const kana=x=>+(x.nk===0);
+const C={'date only':[],b:[x=>x.b],'b old':[x=>x.b0],frequency:[x=>x.xz],'log rank':[x=>Math.log(x.rank)],teachers:mis(x=>x.tk,x=>x.t),JLPT:mis(x=>x.jl>0,x=>x.jl-3),'school year':mis(x=>x.gk,x=>x.g),'grade hardest kanji':[x=>x.nk?x.kg:0,kana],'rarest kanji':[x=>x.nk?x.kf:0,kana],'number of kanji':[x=>x.nk,kana],'on readings':[x=>x.nk?(x.on||0):0,kana],'origin':['kango','mixed','gairaigo'].map(o=>x=>+(x.origin===o))};
+const zero=S.map(s=>new Float64Array(s.N));const base=S.map((s,k)=>M.meanLL(s,M.cvEta(s,zero[k])));let bb;
+for(const [name,fs] of Object.entries(C)){let v=base,ws='';if(fs.length){const X=M.design(S,fs),p=fs.length;v=[];const W=[];for(let f=0;f<5;f++){const tr=S.map((s,k)=>k).filter(k=>S[k].pf!==f);const {w}=M.fitShared(tr.map(k=>S[k]),tr.map(k=>X[k]),tr.map(k=>zero[k]),p,{ridge:new Float64Array(p).fill(1)});W.push([...w]);S.forEach((s,k)=>{if(s.pf===f)v[k]=M.meanLL(s,M.cvEta(s,M.lin(s,X[k],w)));});}ws='weights '+W[0].map((_,j)=>(W.reduce((a,w)=>a+w[j],0)/5).toFixed(3)).join(' ');}
+ if(name==='b')bb=v;const d=S.map((s,k)=>v[k]-base[k]);console.log(name.padEnd(20),L.fmt(L.range(M.PP(S,v)),4),' against date',L.fmt(L.range(M.PP(S,d)),4),bb?' against b '+L.fmt(L.range(M.PP(S,S.map((s,k)=>v[k]-bb[k]))),4):'',ws);}

@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Yomeru store pictures</title>
+<style>@font-face{font-family:FG;font-weight:700;src:url(FoundersGrotesk-Bold.otf)}body{margin:0;overflow:hidden}
+#p{position:relative;width:1320px;height:2868px;overflow:hidden}h1{position:absolute;top:150px;left:60px;right:60px;margin:0;text-align:center;font:700 118px/1.22 FG,"Hiragino Sans",sans-serif;white-space:pre-line;letter-spacing:-.01em}
+.ja h1{font-size:104px;line-height:1.35;letter-spacing:0}
+.d{position:absolute;box-sizing:border-box;border:22px solid #111;border-radius:140px;overflow:hidden;width:980px;left:170px;top:600px;height:2078px;background:#000}.d img{width:100%;display:block}</style>
+<div id="p"><h1></h1><div class="d"><img></div></div>
+<script>
+const S = [
+ ['chinmoku', '#0091ff', '#000', 'One sentence.\nCan you read the word?', '文を読むだけで、\n言葉が増える。'],
+ ['aimai_open', '#fff', '#000', 'Reading and meaning,\nin one line of Japanese.', '読みと意味は、\nひとことで。'],
+ ['uutsu2', '#4cb37e', '#000', 'It comes back just\nbefore you forget.', '忘れるころに、\nまた出てくる。'],
+ ['stats', '#000', '#fff', 'See your grade level\nin kanji.', '漢字の力が、\n学年でわかる。'],
+ ['kanji', '#0091ff', '#000', 'All your kanji,\non one map.', '読める漢字が、\nひと目でわかる。'],
+ ['b_aimai_open', '#ececec', '#000', 'Prefer it quiet?\nSwitch to Based.', '静かに読みたい日は、\nBasedモードで。'],
+]
+const q = new URLSearchParams(location.search), [n, bg, ink, en, ja] = S[q.get('i')], l = q.get('l'), P = document.getElementById('p')
+P.className = l; P.style.background = bg; P.style.color = ink; document.querySelector('h1').textContent = l === 'ja' ? ja : en; document.querySelector('img').src = `screens/${n}.png`
+if (bg === '#000') document.querySelector('.d').style.borderColor = '#3a3a3a'
+</script>
