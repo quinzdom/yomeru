@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """The words of one novel, chapter by chapter, for the app: ios/Yomeru/Resources/book.json.
 
-Run:  PYTHON tools/build_book.py BOOK.epub [--extra FILE]      PYTHON has fugashi and unidic-lite
+Run:  PYTHON tools/build_book.py ID [--ask DIR]      PYTHON has fugashi and unidic-lite; ID is in tools/books/books.json
+
+Out: ios/Yomeru/Resources/book-ID.json. Beside the novel it reads tools/books/ID/extra.tsv and fixes.tsv (and tools/books/fixes.tsv, for all books),
+data/local/novel/chance.tsv (word, reading, chance; from the app) and data/local/novel/ID/meanings.tsv.
 
 PERSONAL BUILD: the novel is the user's own copy and is quoted in full sentences; the file never leaves the Mac and the phone.
 Every word written with kanji gets the chapter it first stands in, how often it comes, and up to three sentences of the novel
@@ -10,7 +13,7 @@ A spelling that is not in the word list becomes a word of its own, with the mean
 knows it (撲り殺す: 殴り殺す), else the one in --extra (tab-separated: spelling and reading as the
 analyser gives them, meaning or "-" to leave it out, then the spelling and reading to show, if others). No meaning: left out and listed.
 """
-import collections, html, json, os, re, sqlite3, sys, zipfile
+import collections, glob, html, json, os, re, sqlite3, sys, zipfile
 import fugashi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if 'tools' in os.path.abspath(__file__) else os.path.expanduser('~/Documents/yomeru')
@@ -24,9 +27,12 @@ def small(r):
 
 def load(path):
     """Chapters as lists of (text, [(start, length, ruby)])."""
-    z = zipfile.ZipFile(path); out = []
-    for n in sorted(x for x in z.namelist() if x.endswith(('.html', '.xhtml')) and 'nav' not in x):
-        s = re.sub(r'(?s)<head.*?</head>|<rp\b.*?</rp>', '', z.read(n).decode('utf8'))
+    if os.path.isdir(path): names, read = [os.path.join(d, x) for d, _, f in os.walk(path) for x in f], lambda n: open(n, 'rb').read()
+    else: z = zipfile.ZipFile(path); names, read = z.namelist(), z.read
+    out = []
+    for n in sorted(x for x in names if x.endswith(('.html', '.xhtml')) and 'nav' not in x):
+        s = re.sub(r'(?s)<head.*?</head>|<rp\b.*?</rp>', '', read(n).decode('utf8'))
+        s = re.sub(r'\s*[\r\n]+\s*', '', s) # a line break in the file is no line of the book
         s = re.sub(r'(?s)<ruby[^>]*>(.*?)</ruby>', lambda m: '\ue000' + re.sub(r'(?s)<rt[^>]*>(.*?)</rt>', lambda k: '\ue001' + re.sub('<[^>]+>', '', k[1]) + '\ue002', m[1]) + '\ue003', s)
         s = html.unescape(re.sub('<[^>]+>', '', re.sub('<br[^>]*>|</p>|</div>|</h[1-6]>', '\n', s)))
         lines = []
@@ -56,7 +62,7 @@ def meanings(items, new, words):
     """Which meaning each word has in its sentence. --known FILE (word, reading, chance; from the app) says which words are worth
     asking about; --ask DIR writes the questions; --answers FILE holds, for each word id, the code of the
     meaning and of a second one where it adds something."""
-    opt = lambda k: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else None
+    opt = lambda k: {'--known': os.path.join(ROOT, 'data/local/novel/chance.tsv'), '--answers': os.path.join(ROOT, 'data/local/novel', sys.argv[1], 'meanings.tsv')}.get(k) or (sys.argv[sys.argv.index(k) + 1] if k in sys.argv else None)
     db = sqlite3.connect('file:%s?mode=ro' % os.path.join(ROOT, 'data/local/defs.sqlite'), uri=True)
     P = {tuple(l.split('\t')[:2]): (float(l.split('\t')[2]), l.strip().split('\t')[4]) for l in open(opt('--known'))} if opt('--known') else {}
     W, asked, wrong = {w['id']: (w['w'], w['r']) for w in words}, [], []
@@ -74,13 +80,14 @@ def meanings(items, new, words):
             asked.append((it, n['w'] if n else W[base][0], n['r'] if n else W[base][1], codes))
     if opt('--ask'):
         k = 6
+        open(os.path.join(opt('--ask'), 'key.txt'), 'w').write('\n'.join(x[0]['id'] for x in asked)) # line n: the word of question n
         for i in range(k):
             with open(os.path.join(opt('--ask'), 'q%d.txt' % (i + 1)), 'w') as f:
                 for j in range(i * len(asked) // k, (i + 1) * len(asked) // k):
                     it, w, r, codes = asked[j]; s = it['s'][0]; t = ''.join(x[0] for x in s['f'])
                     few = [c for c in codes if c[0][0] in 'SNM'] or codes
                     f.write('#%d %s（%s） %s【%s】%s\n%s\n' % (j + 1, w, r, t[:s['a']], t[s['a']:s['a'] + s['n']], t[s['a'] + s['n']:], '\n'.join(c[0] + ' ' + c[1] for c in few)))
-    if opt('--answers'): # word id, codes; "=" and a meaning in Claude's own words
+    if os.path.exists(opt('--answers')): # word id, codes; "=" and a meaning in Claude's own words
         said = dict(l.rstrip('\n').split('\t', 1) for l in open(opt('--answers')))
         for it, w, r, codes in asked:
             f = said.get(it['id'], '').split(None, 1); by = {c[0]: list(c[1:]) for c in codes}
@@ -96,11 +103,11 @@ def meanings(items, new, words):
     print(len(asked), 'asked,', sum('d' in x[0] for x in asked), 'with a meaning,', len(wrong), 'wrong'); return wrong
 
 def main():
-    book, extra = sys.argv[1], {}
-    if '--extra' in sys.argv:
-        for l in open(sys.argv[sys.argv.index('--extra') + 1]):
-            f = l.rstrip('\n').split('\t')
-            if len(f) >= 3: extra[(f[0], f[1])] = f[2:]
+    about, extra = json.load(open(os.path.join(ROOT, 'tools/books/books.json')))[sys.argv[1]], {}
+    book, own = glob.glob(os.path.expanduser(about['file']))[0], os.path.join(ROOT, 'tools/books', sys.argv[1])
+    for l in open(os.path.join(own, 'extra.tsv')):
+        f = l.rstrip('\n').split('\t')
+        if len(f) >= 3: extra[(f[0], f[1])] = f[2:]
     words = json.load(open(os.path.join(ROOT, 'data/build/words.json')))['words']
     by, seq = collections.defaultdict(list), collections.defaultdict(list)
     for i, w in enumerate(words):
@@ -117,7 +124,7 @@ def main():
         return got[0] if got else same(o, hira(r))
     # Mistakes of the analyser that a reader found: its word and reading, then the right ones ("-": no card) and a meaning if no dictionary has one.
     fixes = {}
-    for l in open(os.path.join(ROOT, 'tools/book_fixes.tsv')):
+    for l in [*open(os.path.join(ROOT, 'tools/books/fixes.tsv')), *open(os.path.join(own, 'fixes.tsv'))]:
         f = l.rstrip('\n').split('\t'); fixes[(f[0], f[1])] = f[2:]
     grade = dict(sqlite3.connect('file:%s?mode=ro' % os.path.join(ROOT, 'ios/Yomeru/Resources/pack.sqlite'), uri=True).execute('select c, grade from kanji'))
     items, new, unsure, away = {}, {}, collections.Counter(), {}
@@ -166,7 +173,11 @@ def main():
                 key = (got[0]['w'], got[0]['r']) if got else (o, r)
                 if key in fixes or (o, r) in fixes:
                     f = fixes.get(key) or fixes[(o, r)]
+                    whole = ''.join(KJ.findall(f[0]))
+                    there = whole in ''.join(KJ.findall(text[max(0, t['a'] - len(f[0])):t['a'] + t['n'] + len(f[0])]))
                     if f[0] == '-': continue
+                    # A part of a longer word only where the longer word stands: 杯 is 力一杯 only there. (The first book was read with every fix applied everywhere.)
+                    if not about.get('fixEverywhere') and len(whole) > len(KJ.findall(key[0])) and not there: f = [key[0], key[1]]
                     o, r, got = f[0], f[1], [w for w in by.get(f[0], []) if hira(w['r']) == hira(f[1])]
                     if len(f) > 2: extra[(o, r)] = [f[2]]
                     x = text.find(o, max(0, t['a'] - len(o) + 1), t['a'] + t['n'] + len(o) - 1)
@@ -177,12 +188,17 @@ def main():
                     b, e = find(o, r), extra.get((o, r))
                     if not b:
                         l = [w for w in by.get(t['lemma'], []) if hira(w['r']) == r]; b = l[0] if l else None
+                    if not b and not e and t['pos1'] == '動詞' and re.search('[えけげせてねべめれ]る$', o): # 喰える is 喰う
+                        z = dict(zip('えけげせてねべめれ', 'うくぐすつぬぶむる'))[o[-2]]
+                        b = find(o[:-2] + z, r[:-2] + z)
+                        if b: t['w'] = b['id']; continue
                     if e: b = None
                     elif not b:
                         away.setdefault((o, r), [0, t['pos1'], text[max(0, t['a'] - 15):t['a'] + 15]])[0] += 1
                         continue
                     if b and set(KJ.findall(o)) <= set(KJ.findall(b['w'])): t['w'] = b['id']; continue # 黙りこむ is 黙り込む
                     if e and len(e) > 2: o, r = e[1], e[2]
+                    if e and o in by and find(o, r): t['w'] = find(o, r)['id']; continue # the list has the whole word after all
                     k = '90%s|%s' % (r, o)
                     if k not in new:
                         # A kanji that the word in the list does not have, learned after the third school year: the estimate of that word says nothing.
@@ -192,7 +208,7 @@ def main():
             size[c] += len(toks)
             for i, t in enumerate(toks):
                 if not t['w']: continue
-                it = items.setdefault(t['w'], {'id': t['w'], 'c': c, 'n': 0, 'k': collections.Counter(), 's': []}); it['n'] += 1; it['k'][c] += 1
+                it = items.setdefault(t['w'], {'id': t['w'], 'c': c, 'n': 0, 'k': collections.Counter(), 'o': size[c] - len(toks) + i, 's': []}); it['n'] += 1; it['k'][c] += 1
                 left, right = (t['mark'][0], sum(t['mark'])) if 'mark' in t else (t['a'], t['a'] + t['n'])
                 lo = max(text.rfind(x, 0, t['a']) for x in '。！？「」『』') + 1
                 hi = min([k + 1 for k in (text.find(x, t['a'] + t['n']) for x in '。！？') if k >= 0] + [k for k in (text.find(x, t['a'] + t['n']) for x in '「」『』') if k >= 0] + [len(text)])
@@ -221,7 +237,7 @@ def main():
             k = ''.join(f[0] for f in s['f'])
             if k not in seen: seen.add(k); keep.append(s)
             if len(keep) == 3: break
-        it['s'] = keep; it['k'] = sorted(it['k'].items())
+        it['s'] = keep; it['o'] = 1000 * it['o'] // size[it['c']]; it['k'] = sorted(it['k'].items())
     wrong = meanings(items, new, words)
     usual = {} # the most common word with each kanji
     for w in words:
@@ -231,8 +247,8 @@ def main():
         k = [c for c in KJ.findall(n['w']) if c in usual]
         if k: n['as'] = min((usual[c] for c in k), key=lambda w: w['p'])['id']
     for w in wrong: print('WRONG', *w)
-    out = {'title': '万延元年のフットボール', 'source': '大江健三郎『万延元年のフットボール』', 'chapters': names, 'size': size, 'new': [{k: v for k, v in w.items() if k in ('id', 'w', 'r', 'like', 'as', 'ask') and v} for w in new.values()], 'words': list(items.values())}
-    json.dump(out, open(os.environ.get('OUT', os.path.join(ROOT, 'ios/Yomeru/Resources/book.json')), 'w'), ensure_ascii=False, separators=(',', ':'))
+    out = {'title': about['title'], 'source': about['source'], 'chapters': names, 'size': size, 'new': [{k: v for k, v in w.items() if k in ('id', 'w', 'r', 'like', 'as', 'ask') and v} for w in new.values()], 'words': list(items.values())}
+    json.dump(out, open(os.environ.get('OUT', os.path.join(ROOT, 'ios/Yomeru/Resources/book-%s.json' % sys.argv[1])), 'w'), ensure_ascii=False, separators=(',', ':'))
     print(names); print(len(items), 'words,', len(new), 'not in the list,', len(away), 'left out for want of a meaning; furigana of the book that did not fit:', len(unsure))
     with open(os.environ.get('LEFT', '/dev/stdout'), 'w') as f:
         for k, v in sorted(away.items(), key=lambda x: -x[1][0]): f.write('\t'.join(map(str, [*k, *v])) + '\n')

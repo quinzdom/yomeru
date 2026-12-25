@@ -15,18 +15,21 @@ public final class Pack {
     public let words: WordTable
     public let meta: [String: String]
     /// Changes whenever the word list does; a snapshot made with another list is not used.
-    public var wordsHash: String { (meta["words_sha"] ?? "") + (novel.map { "+" + $0.hash } ?? "") }
-    public let novel: Novel?
-    /// Words that have a record; those after them are the novel's.
+    public var wordsHash: String { (meta["words_sha"] ?? "") + (novels.isEmpty ? "" : "+" + novels.map(\.hash).joined(separator: "+")) }
+    public let novels: [Novel]
+    /// Words that have a record; those after them are spellings of the novels.
     private let stored: Int
-    private var inNovel: [Int: Int] = [:]
+    /// Where a word stands in each novel that has it.
+    private var inNovel: [Int: [(novel: Int, at: Int)]] = [:]
     private let sources: [Int: (kind: String, label: String)]
     private let chunkQuery, kanjiQuery, gradeQuery: SQLiteStatement
     /// The records last read, a chunk each: the text of all its words and where each one begins.
     private var chunks: [(first: Int, starts: [Int], bytes: [UInt8])] = []
 
-    public init(path: String, novel: Novel? = nil) throws {
-        self.novel = novel
+    public init(path: String, novels: [Novel] = []) throws {
+        self.novels = novels
+        var ids = Set<String>()
+        let new = novels.flatMap(\.new).filter { ids.insert($0.id).inserted }
         let db = try SQLiteDatabase(readOnlyPath: path)
         var meta: [String: String] = [:]
         var s = try db.prepare("select key, value from meta")
@@ -53,12 +56,14 @@ public final class Pack {
             band: numbers("lv").map { Int($0) }, origin: texts("origin"),
             comps: (columns["comps"] ?? []).split(separator: 10, omittingEmptySubsequences: false).map { $0.split(separator: 9).map { String(decoding: $0, as: UTF8.self) } },
             adult: numbers("adult").map { $0 != 0 }, ratings: id.indices.map { .init(t: Float(t[$0]), g: Float(g[$0]), kg: Float(kg[$0]), kf: Float(kf[$0]), z: Float(xz[$0])) },
-            asks: numbers("asks").map { $0 != 0 }), adding: novel?.new ?? [])
+            asks: numbers("asks").map { $0 != 0 }), adding: new)
 
         chunkQuery = try db.prepare("select id, data from chunk where id <= ? order by id desc limit 1")
         kanjiQuery = try db.prepare("select yomi from kanji where c = ?")
         gradeQuery = try db.prepare("select c, grade, ord from kanji")
-        for (k, x) in (novel?.words ?? []).enumerated() { if let i = words.index[x.id] { inNovel[i] = k } }
+        for (n, novel) in novels.enumerated() {
+            for (k, x) in novel.words.enumerated() { if let i = words.index[x.id] { inNovel[i, default: []].append((n, k)) } }
+        }
     }
 
     // MARK: The stored form, see `squeeze` in ios/tools/pack.py
@@ -143,12 +148,16 @@ public final class Pack {
         }
     }
 
-    static let fromNovel = -1
+    /// The sentences of novel n have the source -1 - n.
+    static func isNovel(_ use: SentenceUse) -> Bool { use.source < 0 }
 
-    /// The word in sentences of the novel. They count as its own examples, so they come before all others.
-    public func novelUses(of word: Int) -> [SentenceUse] {
-        guard let k = inNovel[word], let x = novel?.words[k] else { return [] }
-        return x.s.map { s in
+    /// The word in sentences of one novel, or of all. They count as its own examples, so they come before all others.
+    public func novelUses(of word: Int, in only: Int? = nil) -> [SentenceUse] {
+        (inNovel[word] ?? []).filter { only == nil || $0.novel == only }.flatMap { place in sentences(word, novels[place.novel].words[place.at], -1 - place.novel) }
+    }
+
+    private func sentences(_ word: Int, _ x: Novel.Word, _ source: Int) -> [SentenceUse] {
+        x.s.map { s in
             let furi = s.f.map { Furi($0[0], $0[1]) }, text = furi.map(\.text).joined()
             let tokens = s.t.compactMap { t -> Token? in
                 let f = t.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false)
@@ -156,31 +165,43 @@ public final class Pack {
                 return Token(start: a, length: n, word: words.index[String(f[3])] ?? -1, kind: kind, b: nil)
             }
             return SentenceUse(word: word, sentence: Self.sentenceID(text), text: text, furi: furi, start: s.a, length: s.n, quality: 0.9, revealing: 1,
-                               chars: text.utf16.count, fragment: false, tokens: tokens, source: Self.fromNovel, own: true)
+                               chars: text.utf16.count, fragment: false, tokens: tokens, source: source, own: true)
         }
     }
 
-    /// How often each word of the novel comes in each chapter.
-    func counts() -> [(word: Int, chapter: Int, count: Int)] {
-        (novel?.words ?? []).flatMap { x -> [(word: Int, chapter: Int, count: Int)] in
+    /// The meanings chosen for the word in the novel the sentence is from; for a spelling that only novels have, in the first of these.
+    private func chosen(_ word: Int, _ use: SentenceUse?) -> [[String]]? {
+        let places = inNovel[word] ?? []
+        let place = use.flatMap { u in Self.isNovel(u) ? places.first { $0.novel == -1 - u.source } : nil } ?? (word >= stored ? places.first : nil)
+        return place.flatMap { novels[$0.novel].words[$0.at].d }.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Where in its chapter each word first stands, from 0 to 1.
+    func places(_ n: Int) -> [Int: Double] {
+        Dictionary(novels[n].words.compactMap { x in words.index[x.id].map { ($0, Double(x.o ?? 0) / 1000) } }) { a, _ in a }
+    }
+
+    /// How often each word of a novel comes in each chapter.
+    func counts(_ n: Int) -> [(word: Int, chapter: Int, count: Int)] {
+        novels[n].words.flatMap { x -> [(word: Int, chapter: Int, count: Int)] in
             guard let i = words.index[x.id] else { return [] }
             return (x.k ?? []).filter { $0.count == 2 }.map { (i, $0[0], $0[1]) }
         }
     }
 
     /// What the novel's words are, in the order they are taught, and the words of each chapter.
-    func plan() -> (plan: Plan, chapters: [[Int]]) {
-        guard let novel else { return (Plan(), []) }
-        var parts = [[(word: Int, often: Bool)]](repeating: [], count: novel.chapters.count), plan = Plan()
-        for x in novel.words { if let i = words.index[x.id], parts.indices.contains(x.c) { parts[x.c].append((i, x.n > 1)) } }
-        for p in parts { plan.words += (p.filter(\.often) + p.filter { !$0.often }).map(\.word) }
+    func plan(_ n: Int) -> (plan: Plan, chapters: [[Int]]) {
+        let novel = novels[n]
+        var parts = [[Int]](repeating: [], count: novel.chapters.count), plan = Plan()
+        for x in novel.words { if let i = words.index[x.id], parts.indices.contains(x.c) { parts[x.c].append(i) } }
+        plan.words = parts.flatMap { $0 }
         plan.always = Set(novel.new.lazy.filter { $0.ask == 1 }.compactMap { self.words.index[$0.id] })
-        return (plan, parts.map { $0.map(\.word) })
+        return (plan, parts)
     }
 
     /// One meaning of each dictionary: the one the word has in the sentence, or the first. For a sentence of the novel the one chosen for it.
     public func definitions(of word: Int, in use: SentenceUse? = nil) -> [Definition] {
-        if use?.source == Self.fromNovel || word >= stored, let k = inNovel[word], let d = novel?.words[k].d, !d.isEmpty {
+        if let d = chosen(word, use) {
             return [Definition(easy: false, source: d[0][1], furi: [Furi(d[0][0])])]
         }
         return record(word).dropFirst().filter { $0.first == "D" }.compactMap { line in
@@ -192,7 +213,7 @@ public final class Pack {
 
     /// The rest of the entry: what else the word means in the dictionary its first definition is from.
     public func more(of word: Int, in use: SentenceUse? = nil) -> [String] {
-        if use?.source == Self.fromNovel || word >= stored, let k = inNovel[word], let d = novel?.words[k].d, !d.isEmpty { return d.dropFirst().map { $0[0] } }
+        if let d = chosen(word, use) { return d.dropFirst().map { $0[0] } }
         let shown = use?.standardMeaning ?? 0
         return record(word).dropFirst().filter { $0.first == "D" }.compactMap { line -> String? in
             let f = Self.fields(line), n = Self.fields(f[0].dropFirst(), ",").map { Int($0) ?? 0 }
@@ -228,7 +249,7 @@ public final class Pack {
 
     /// Author and book, or the name of the dictionary or collection.
     public func credit(for use: SentenceUse) -> (label: String, isBook: Bool) {
-        if use.source == Self.fromNovel { return (novel?.source ?? "", true) }
+        if Self.isNovel(use) { return (novels[-1 - use.source].source, true) }
         let s = sources[use.source]
         return (s?.label ?? "", s?.kind == "book")
     }

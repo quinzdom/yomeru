@@ -7,6 +7,8 @@ public struct Novel: Sendable {
         var id: String
         /// Chapter it first stands in, and how often it comes in the whole book.
         var c: Int, n: Int
+        /// Where in that chapter, in thousandths.
+        var o: Int?
         /// Chapter and how often it comes there.
         var k: [[Int]]?
         var s: [Sentence]
@@ -30,6 +32,8 @@ public struct Novel: Sendable {
     private struct File: Decodable { var title: String, source: String, chapters: [String], size: [Int]?, new: [Extra], words: [Word] }
 
     public let title: String, source: String, chapters: [String]
+    /// Before the title in 『』.
+    public var author: String { source.components(separatedBy: "『")[0] }
     let new: [Extra], words: [Word], hash: String
     /// Running words of each chapter, also those without a card: kana, grammar, numbers.
     let size: [Int]
@@ -42,7 +46,7 @@ public struct Novel: Sendable {
     }
 }
 
-/// The words of a novel in the order they are taught: chapter by chapter, those that come again in the book before those that come once.
+/// The words of a novel in the order they are taught: the order in which they first stand in the book.
 public struct Plan: Sendable, Equatable {
     var words: [Int] = []
     /// Shown whatever the estimate says.

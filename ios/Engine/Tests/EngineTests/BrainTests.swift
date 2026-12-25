@@ -452,8 +452,12 @@ struct SpeedTests {
             ["id": plain.words.id[known], "c": 1, "n": 1, "k": [[1, 1]], "s": [["f": [["これは", ""], [plain.words.w[known], "よみ"], ["だ。", ""]], "a": 3, "n": 3, "t": ["3,3,0,\(plain.words.id[known])"]]]],
             ["id": "90からだ|躰", "c": 0, "n": 2, "k": [[0, 1], [1, 1]], "s": [["f": [["僕の", ""], ["躰", "からだ"], ["。", ""]], "a": 2, "n": 1, "t": []]], "d": [["人のからだ。", "辞書"], ["ほかの意味。", "辞書"]]],
         ]]
+    // Another novel with one of the same words, in its own sentence and with its own meaning: it must not mix in.
+    let other: [String: Any] = [
+        "title": "別", "source": "別人『別』", "chapters": ["甲"], "size": [5], "new": [["id": "90からだ|躰", "w": "躰", "r": "からだ", "as": plain.words.id[known], "ask": 1]],
+        "words": [["id": "90からだ|躰", "c": 0, "n": 1, "k": [[0, 1]], "s": [["f": [["躰", "からだ"], ["だ。", ""]], "a": 0, "n": 1, "t": []]], "d": [["べつの意味。", "辞書"]]]]]
     let path = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite").path
-    let b = try Brain(pack: packPath, novel: JSONSerialization.data(withJSONObject: json), log: path) { (clock.now, clock.tz) }
+    let b = try Brain(pack: packPath, novels: [JSONSerialization.data(withJSONObject: other), JSONSerialization.data(withJSONObject: json)], log: path) { (clock.now, clock.tz) }
     #expect(await b.start().proposal.purpose == .level)
     for _ in 0..<12 { // the opening
         let c = await b.start()
@@ -461,10 +465,10 @@ struct SpeedTests {
         _ = try await b.answer(c.id, .init(known: true, via: .button, revealed: true, shownAt: clock.now, revealMs: 1, gradeMs: 2), next: nil)
         clock.now += 5000
     }
-    _ = await b.follow(true)
+    _ = await b.follow("本")
     let card = await b.start()
     #expect(card.proposal.purpose == .level || card.spelling == "躰")
-    let all = try #require(await b.novel())
+    let all = try #require(await b.books().last)
     #expect(all.chapters.map(\.left) == [1, 1])
     // Of 20 running words three have a card: at worst 85% can be read, and marks above need words, never fewer for a higher one.
     #expect(all.readable >= 0.85 && all.readable < 1 && all.chapters[0].readable >= 0.9)

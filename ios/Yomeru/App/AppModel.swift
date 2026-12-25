@@ -72,9 +72,9 @@ final class AppModel {
             let log = folder.appending(path: Self.isTest ? "test.sqlite" : "log.sqlite").path
             if Self.isTest, !CommandLine.arguments.contains("-YomeruKeep") { for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: log + end) } }
             guard let pack = Bundle.main.path(forResource: "pack", ofType: "sqlite") else { throw CocoaError(.fileNoSuchFile) }
-            let novel = Bundle.main.url(forResource: "book", withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+            let novels = Self.novels.compactMap { Bundle.main.url(forResource: "book-" + $0, withExtension: "json").flatMap { try? Data(contentsOf: $0) } }
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            let b = try await Task.detached(priority: .userInitiated) { try Brain(pack: pack, novel: novel, log: log, app: version) }.value
+            let b = try await Task.detached(priority: .userInitiated) { try Brain(pack: pack, novels: novels, log: log, app: version) }.value
             _ = await b.follow(follows)
             #if DEBUG
             if let n = Self.argument("-YomeruPlay").flatMap(Int.init) { try await b.rehearse(n, level: Self.argument("-YomeruLevel").flatMap(Double.init) ?? 0) }
@@ -95,8 +95,8 @@ final class AppModel {
 
     /// Says once that every word of a chapter has been shown.
     private func tellChapter() async {
-        guard let seen = await brain?.chaptersSeen(), seen.count > UserDefaults.standard.integer(forKey: "chaptersTold") else { return }
-        UserDefaults.standard.set(seen.count, forKey: "chaptersTold")
+        guard let seen = await brain?.chaptersSeen(), seen.count > UserDefaults.standard.integer(forKey: toldKey) else { return }
+        UserDefaults.standard.set(seen.count, forKey: toldKey)
         message = "この章の言葉を全部見ました！\n\n\(seen.title)\n\nもう読みはじめられます。"
     }
 
@@ -250,7 +250,7 @@ final class AppModel {
             return next
         }
     }
-    private func forgetGoalDays() { reached = []; UserDefaults.standard.removeObject(forKey: "chaptersTold"); UserDefaults.standard.removeObject(forKey: "goalDays") }
+    private func forgetGoalDays() { reached = []; for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("chaptersTold") { UserDefaults.standard.removeObject(forKey: k) }; UserDefaults.standard.removeObject(forKey: "goalDays") }
 
     func hideWord() {
         guard let card else { return }
@@ -302,11 +302,15 @@ final class AppModel {
 
     /// Shown from the first card on; before any answer it is the guess for an average person.
     func kanji() async -> [Brain.Kanji] { await brain?.kanji() ?? [] }
-    func novel() async -> (title: String, chapters: [Brain.Chapter], readable: Double, marks: [Brain.Mark])? { await brain?.novel() }
-    /// New words come from the novel first.
-    var follows = UserDefaults.standard.object(forKey: "followsNovel") as? Bool ?? true {
+    func books() async -> [Brain.Book] { await brain?.books() ?? [] }
+    /// The novels in the app, in the order of the list: book-NAME.json.
+    private static let novels = ["manen", "yojohan"]
+    private static let firstNovel = "万延元年のフットボール"
+    private var toldKey: String { "chaptersTold" + (follows == Self.firstNovel ? "" : "." + (follows ?? "")) }
+    /// The title of the novel that new words come from first; nil for none.
+    var follows: String? = UserDefaults.standard.string(forKey: "novel").map { $0.isEmpty ? nil : $0 } ?? (UserDefaults.standard.object(forKey: "followsNovel") as? Bool ?? true ? firstNovel : nil) {
         didSet {
-            UserDefaults.standard.set(follows, forKey: "followsNovel")
+            UserDefaults.standard.set(follows ?? "", forKey: "novel")
             let on = follows
             change { await $0.follow(on) }
         }

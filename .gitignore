@@ -1,7 +1,7 @@
 # The user's own books, dictionaries, decks, answers and everything made from them stay on the Mac.
 data/
 ios/Yomeru/Resources/pack.sqlite
-ios/Yomeru/Resources/book.json
+ios/Yomeru/Resources/book-*.json
 ios/Yomeru/Resources/*.otf
 *.sqlite*
 *.anki2*

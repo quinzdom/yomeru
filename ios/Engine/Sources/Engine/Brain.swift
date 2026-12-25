@@ -87,9 +87,10 @@ public actor Brain {
     /// The state before each of the last cards, for going back.
     private var past: [(card: ShownCard, before: Learner)] = []
     private var sinceSnapshot = 0
-    private let plan: Plan, chapters: [[Int]]
-    /// The novel's words come before all other new words.
-    private var follows = false
+    /// For each novel the order of its words, and the words of each chapter.
+    private let plans: [(plan: Plan, chapters: [[Int]])]
+    /// The novel whose words come before all other new words.
+    private var follows: Int?
     /// Rows of the log that this version could not read.
     public let unreadable: Int
 
@@ -97,9 +98,9 @@ public actor Brain {
         (Date().timeIntervalSince1970 * 1000, Double(TimeZone.current.secondsFromGMT()) / 60)
     }
 
-    public init(pack: String, novel: Data? = nil, log path: String, app: String = "", clock: @escaping @Sendable () -> (now: Double, tz: Double) = Brain.systemClock) throws {
-        content = try Pack(path: pack, novel: novel.map { try Novel($0) })
-        (plan, chapters) = content.plan()
+    public init(pack: String, novels: [Data] = [], log path: String, app: String = "", clock: @escaping @Sendable () -> (now: Double, tz: Double) = Brain.systemClock) throws {
+        content = try Pack(path: pack, novels: novels.map { try Novel($0) })
+        plans = content.novels.indices.map(content.plan)
         log = try EventLog(path: path)
         (self.app, self.clock) = (app, clock)
         (learner, unreadable) = try Self.load(log, content)
@@ -132,57 +133,72 @@ public actor Brain {
         return card
     }
 
-    /// Whether new words come from the novel. A new word that is on the screen gives way to one of the novel, and back.
-    public func follow(_ on: Bool) -> ShownCard? {
-        guard on != follows, content.novel != nil else { return nil }
-        follows = on
+    /// The novel new words come from, by its title; nil for none. A new word that is on the screen gives way to one of the novel, and back.
+    public func follow(_ title: String?) -> ShownCard? {
+        let to = title.flatMap { t in content.novels.firstIndex { $0.title == t } }
+        guard to != follows else { return nil }
+        follows = to
         guard let c = current, c.proposal.purpose != .review, c.measuring == nil else { return nil }
         let card = next(after: learner)
         current = card
         return card
     }
 
-    /// The novel: how many words of each chapter are still to be shown, and the words with the chance that the person reads them.
     public struct Chapter: Sendable, Identifiable {
-        public var id: Int, title: String, left: Int, block: WordBlock
+        public var id: Int, title: String
+        /// Words still to be shown, and all its words with the chance that the person reads them.
+        public var left: Int, block: WordBlock
         /// Share of its running words the person can read, kana and grammar with them.
         public var readable: Double
+        /// How far into the chapter every word has been shown or is surely known, from 0 to 1.
+        public var reach: Double
     }
     /// A share of the running words of the novel, and about how many words have to be learned until then, in the order they are taught. 0: reached.
     public struct Mark: Sendable, Equatable { public var share: Double, words: Int }
     public static let shares = [0.9, 0.95, 0.98, 0.99, 1]
+    public struct Book: Sendable, Identifiable {
+        public var title: String, author: String, chapters: [Chapter], readable: Double, marks: [Mark]
+        public var id: String { title }
+    }
 
-    public func novel() -> (title: String, chapters: [Chapter], readable: Double, marks: [Mark])? {
-        guard let novel = content.novel else { return nil }
-        let (now, tz) = clock(), p = learner.feed.chances(now: now, tz: tz), words = content.words
+    public func books() -> [Book] {
+        let (now, tz) = clock(), p = learner.feed.chances(now: now, tz: tz)
+        return content.novels.indices.map { book($0, p) }
+    }
+
+    private func book(_ n: Int, _ p: [Double]) -> Book {
+        let novel = content.novels[n], (plan, chapters) = plans[n], words = content.words
         var unread = [Double](repeating: 0, count: chapters.count), gain: [Int: Double] = [:]
-        for x in content.counts() where unread.indices.contains(x.chapter) {
+        for x in content.counts(n) where unread.indices.contains(x.chapter) {
             unread[x.chapter] += Double(x.count) * (1 - p[x.word])
             gain[x.word, default: 0] += Double(x.count) * (1 - p[x.word])
         }
         let size = novel.size.count == chapters.count ? novel.size : chapters.map { max(1, $0.count) }, all = Double(max(1, size.reduce(0, +)))
-        let missing = unread.reduce(0, +)
+        let missing = unread.reduce(0, +), places = content.places(n)
         let marks = Self.shares.map { share -> Mark in
-            var still = missing, words = 0.0
+            var still = missing, count = 0.0
             for i in plan.words {
                 if still <= max((1 - share) * all, 0.5) { break }
                 still -= gain[i] ?? 0
-                words += 1 - p[i]
+                count += 1 - p[i]
             }
-            return Mark(share: share, words: Int(words.rounded(.up)))
+            return Mark(share: share, words: Int(count.rounded(.up)))
         }
-        return (novel.title, zip(novel.chapters, chapters).enumerated().map { i, x in
-            Chapter(id: i, title: x.0, left: learner.feed.waiting(x.1, plan, hidden: learner.rest.hidden),
-                    block: WordBlock(id: i, words: x.1.map { MapWord(id: $0, spelling: words.w[$0], chance: p[$0], standing: learner.feed.standing(of: $0)) }), readable: 1 - unread[i] / Double(max(1, size[i])))
-        }, 1 - missing / all, marks)
+        let parts = zip(novel.chapters, chapters).enumerated().map { i, x in
+            let next = learner.feed.front(Plan(words: x.1, always: plan.always), hidden: learner.rest.hidden)
+            return Chapter(id: i, title: x.0, left: learner.feed.waiting(x.1, plan, hidden: learner.rest.hidden),
+                    block: WordBlock(id: i, words: x.1.map { MapWord(id: $0, spelling: words.w[$0], chance: p[$0], standing: learner.feed.standing(of: $0)) }),
+                    readable: 1 - unread[i] / Double(max(1, size[i])), reach: next < 0 ? 1 : places[next] ?? 0)
+        }
+        return Book(title: novel.title, author: novel.author, chapters: parts, readable: 1 - missing / all, marks: marks)
     }
 
-    /// How many chapters, from the first, have had all their words shown; and the title of the last of these. Nil when the novel is not followed.
+    /// How many chapters of the novel that is followed, from the first, have had all their words shown; and the title of the last of these.
     public func chaptersSeen() -> (count: Int, title: String)? {
-        guard follows, let novel = content.novel else { return nil }
-        let word = learner.feed.front(plan, hidden: learner.rest.hidden)
-        let n = word < 0 ? chapters.count : chapters.firstIndex { $0.contains(word) } ?? 0
-        return (n, n > 0 ? novel.chapters[n - 1] : "")
+        guard let n = follows else { return nil }
+        let (plan, chapters) = plans[n], word = learner.feed.front(plan, hidden: learner.rest.hidden)
+        let seen = word < 0 ? chapters.count : chapters.firstIndex { $0.contains(word) } ?? 0
+        return (seen, seen > 0 ? content.novels[n].chapters[seen - 1] : "")
     }
 
     /// Chooses and prepares the card that follows a state. The state itself never changes here: what the feed did while
@@ -191,7 +207,7 @@ public actor Brain {
     private func next(after learner: Learner) -> ShownCard {
         let (now, tz) = clock(), turn = learner.turns
         var l = learner, rng = Rng(seed: ["next", .number(Double(l.seed)), .number(Double(turn))])
-        let proposal = l.feed.next(now: now, tz: tz, hidden: l.rest.hidden, measuring: l.rest.measure != nil, plan: follows ? plan : nil, rng: &rng)
+        let proposal = l.feed.next(now: now, tz: tz, hidden: l.rest.hidden, measuring: l.rest.measure != nil, plan: follows.map { plans[$0].plan }, rng: &rng)
         return prepare(proposal, learner, turn: turn, now: now, tz: tz)
     }
 
@@ -199,7 +215,8 @@ public actor Brain {
         let word = proposal.word, words = content.words
         var rng = Rng(seed: ["sentence", .number(Double(l.seed)), .number(Double(turn))])
         func fine(_ list: [SentenceUse]) -> [SentenceUse] { list.filter { !l.rest.reported.contains($0.sentence) && (only == nil || only == $0.sentence) } }
-        let bank = fine(content.uses(of: word)), novel = follows || bank.isEmpty ? fine(content.novelUses(of: word)) : []
+        let bank = fine(content.uses(of: word)), here = follows.map { fine(content.novelUses(of: word, in: $0)) } ?? []
+        let novel = here.isEmpty && bank.isEmpty ? fine(content.novelUses(of: word)) : here
         let met = l.rest.sentences[word] ?? []
         // The novel's own sentences until each has been shown, then all.
         let uses = novel.contains { !met.contains($0.sentence) } ? novel : novel + bank
@@ -215,14 +232,14 @@ public actor Brain {
         let past = (try? log.history(of: words.id[word])) ?? (answers: 0, right: 0, last: nil)
         let band = l.feed.summary(now: now, tz: tz).band
         let definitions = content.definitions(of: word, in: use)
-        let chapter = follows && proposal.purpose == .teach ? chapters.firstIndex { $0.contains(word) } : nil
+        let mine = follows.map { plans[$0] }, chapter = proposal.purpose == .teach ? mine?.chapters.firstIndex { $0.contains(word) } : nil
         return ShownCard(
             id: UUID().uuidString, word: word, wordID: words.id[word], spelling: words.w[word], reading: words.r[word], furi: detail.furi, proposal: proposal,
             pieces: use.map { SentenceChooser.layout($0, pKnow: pKnow) } ?? detail.furi.map { .init(text: $0.text, ruby: "", target: true, answer: $0.reading) },
             sentence: use?.sentence, sentenceClass: use?.revealing ?? 0, seenBefore: use.map { shown.contains($0.sentence) } ?? !shown.isEmpty,
             credit: credit.label, isBook: credit.isBook,
             definitions: band <= 3 ? definitions : definitions.filter { !$0.easy } + definitions.filter(\.easy),
-            chapterIndex: chapter, chapterLeft: chapter.map { l.feed.waiting(chapters[$0], plan, hidden: l.rest.hidden) } ?? 0,
+            chapterIndex: chapter, chapterLeft: chapter.flatMap { c in mine.map { l.feed.waiting($0.chapters[c], $0.plan, hidden: l.rest.hidden) } } ?? 0,
             more: definitions.first?.easy == false || band > 3 ? content.more(of: word, in: use) : [],
             example: example.map { SentenceChooser.layout($0, pKnow: pKnow) } ?? [], exampleID: example?.sentence,
             seed: l.seed, isSaved: l.rest.saved.contains(word), turn: turn, isNew: l.feed.standing(of: word) == .unseen,

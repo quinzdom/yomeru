@@ -297,7 +297,7 @@ struct CardScreen: View {
                     Button("言葉", systemImage: "square.grid.3x3") { showsWords = true }
                     Button("漢字", systemImage: "character.book.closed") { showsKanji = true }
                 }
-                Button("万延元年のフットボール", systemImage: "book") { showsBook = true }
+                Button("読みたい本", systemImage: "book") { showsBook = true }
                 Button("20枚で測り直す", systemImage: "gauge.with.needle") { app.measure() }
             }
             Picker("モード", selection: $swipes) {

@@ -125,31 +125,17 @@ public struct MainFeed: FeedModel {
         let again = check(srs, now, hidden)
         if again >= 0 { return (again, .review) }
         if let plan {
-            let word = planned(plan, hidden)
+            let word = front(plan, hidden: hidden) // in the order of the book, whatever kanji they share (the user, 2026-12-25)
             if word >= 0 { return (word, .teach) }
         }
         if book.sinceLevel >= o.levelEvery - 1 { return (level(hidden, &rng), .level) }
         return (fresh(.value, now, hidden, &candidates), .teach)
     }
 
-    private func isWanted(_ i: Int, _ hidden: Set<Int>) -> Bool { i != book.last && !hidden.contains(i) && (book.seen[i] == nil || book.seen[i]?.status == .parked) }
-
-    /// The next word of the novel that is new and not surely known. Two words with the same kanji do not follow each other closely.
-    private func planned(_ plan: Plan, _ hidden: Set<Int>) -> Int {
-        let near = Set(book.recent.flatMap(kanji))
-        var open: [Int] = [], at = 0
-        while at < plan.words.count && open.count < 8 {
-            let part = plan.words[at..<min(at + 64, plan.words.count)].filter { isWanted($0, hidden) }
-            open += zip(part, test.predict(part)).filter { plan.always.contains($0.0) || $0.1 < Plan.sure }.map(\.0)
-            at += 64
-        }
-        return open.prefix(8).first { !kanji($0).contains(where: near.contains) } ?? open.first ?? -1
-    }
-
     /// The first word of the novel still to be shown, or -1.
     func front(_ plan: Plan, hidden: Set<Int>) -> Int {
         for at in stride(from: 0, to: plan.words.count, by: 64) {
-            let part = plan.words[at..<min(at + 64, plan.words.count)].filter { !hidden.contains($0) && (book.seen[$0] == nil || book.seen[$0]?.status == .parked) }
+            let part = plan.words[at..<min(at + 64, plan.words.count)].filter { $0 != book.last && !hidden.contains($0) && (book.seen[$0] == nil || book.seen[$0]?.status == .parked) }
             if let i = zip(part, test.predict(part)).first(where: { plan.always.contains($0.0) || $0.1 < Plan.sure }) { return i.0 }
         }
         return -1

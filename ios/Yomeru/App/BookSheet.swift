@@ -1,65 +1,86 @@
 import Engine
 import SwiftUI
 
-/// The novel the person is getting ready for: chapter by chapter, how many of its words they have seen or know, and how many are still to come.
+/// The novels the person is getting ready for: each with how much of it they can read, then its chapters, then the words of a chapter.
 struct BookSheet: View {
     @Bindable var app: AppModel
-    @State private var title = ""
-    @State private var chapters: [Brain.Chapter] = []
+    @State private var books: [Brain.Book] = []
+    @State private var open: String?
     @State private var chosen: Brain.Chapter?
-    @State private var readable = 0.0
-    @State private var marks: [Brain.Mark] = []
+
+    private var book: Brain.Book? { books.first { $0.id == open } }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(title).mark()
-                if let chosen {
-                    Button { self.chosen = nil } label: {
-                        HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(chosen.title).lineLimit(1) }.frame(minHeight: 32).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).look(15)
-                } else {
-                    Toggle("この本の言葉を先に出す", isOn: $app.follows).tint(.brand).look(15)
+                Text(book?.title ?? "読みたい本").mark()
+                if let chosen { back(chosen.title) { self.chosen = nil } }
+                else if let book {
+                    back("本の一覧") { open = nil }
+                    Toggle("この本の言葉を先に出す", isOn: Binding { app.follows == book.title } set: { app.follows = $0 ? book.title : nil }).tint(.brand).look(15)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
             if let chosen {
                 WordList(app: app, block: chosen.block).id(chosen.id)
-            } else if chapters.isEmpty {
+            } else if books.isEmpty {
                 ProgressView().frame(maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(spacing: 24) {
-                        reading.padding(.bottom, 8)
-                        progress("本全体", chapters.reduce(0) { $0 + $1.block.words.count }, chapters.reduce(0) { $0 + $1.left }).accessibilityElement(children: .combine).padding(.bottom, 16)
-                        ForEach(chapters) { row($0) }
-                    }
-                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
+                    VStack(spacing: 24) { if let book { chapters(book) } else { ForEach(books) { shelf($0) } } }
+                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
                 }
+                .id(open)
             }
         }
         .monospacedDigit()
         .padding(.top, 12)
-        .task { if let n = await app.novel() { (title, chapters, readable, marks) = (n.title, n.chapters, n.readable, n.marks) } }
+        .task { books = await app.books() }
     }
 
-    private func row(_ c: Brain.Chapter) -> some View {
-        Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left, c.readable).contentShape(.rect) }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
+    private func back(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { Image(systemName: "chevron.left"); Text(title).lineLimit(1) }.frame(minHeight: 32).contentShape(.rect)
+        }
+        .buttonStyle(.plain).look(15)
+    }
+
+    private static func size(_ b: Brain.Book) -> (all: Int, left: Int) { (b.chapters.reduce(0) { $0 + $1.block.words.count }, b.chapters.reduce(0) { $0 + $1.left }) }
+
+    private func shelf(_ b: Brain.Book) -> some View {
+        let (n, left) = Self.size(b), isOn = app.follows == b.title
+        return Button { open = b.id } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                progress(b.title, n, left, b.readable)
+                Text(b.author + (isOn ? "　この本の言葉を先に出しています" : "")).look(13).foregroundStyle(isOn ? Color.brand : .muted)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func chapters(_ b: Brain.Book) -> some View {
+        let (n, left) = Self.size(b)
+        reading(b).padding(.bottom, 8)
+        progress("本全体", n, left).accessibilityElement(children: .combine).padding(.bottom, 16)
+        ForEach(b.chapters) { c in
+            Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left, c.readable, c.reach).contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+        }
     }
 
     /// How much of the running text the person can read now, and how many words it takes to the next marks, as on jpdb.io.
-    private var reading: some View {
+    private func reading(_ b: Brain.Book) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Self.percent(readable)).look(48, bold: true)
+                Text(Self.percent(b.readable)).look(48, bold: true)
                 Text("いま読める割合").foregroundStyle(Color.muted)
             }
             .accessibilityElement(children: .combine)
-            ForEach(marks, id: \.share) { m in
+            ForEach(b.marks, id: \.share) { m in
                 HStack {
                     Text("\(Int((m.share * 100).rounded()))%").foregroundStyle(m.words == 0 ? Color.review : .ink)
                     Spacer()
@@ -76,7 +97,7 @@ struct BookSheet: View {
     private static func about(_ n: Int) -> Int { n < 20 ? n : Int((Double(n) / 10).rounded()) * 10 }
 
     /// Words shown, or surely known before, of all the words written with kanji. Full when none is left to show.
-    private func progress(_ title: String, _ n: Int, _ left: Int, _ readable: Double? = nil) -> some View {
+    private func progress(_ title: String, _ n: Int, _ left: Int, _ readable: Double? = nil, _ reach: Double = 0) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Text(title).lineLimit(1)
@@ -86,6 +107,7 @@ struct BookSheet: View {
             Color.line.frame(height: 6).overlay(alignment: .leading) { (left == 0 ? Color.review : .brand).scaleEffect(x: Double(n - left) / Double(max(1, n)), anchor: .leading) }
             HStack {
                 Text("\((n - left).formatted()) / \(n.formatted())語")
+                if left > 0, reach >= 0.01 { Text("章の\(Int(reach * 100))%まで見た").foregroundStyle(Color.brand) }
                 Spacer()
                 Text(left == 0 ? "全部見た" : "あと\(left.formatted())語")
             }
