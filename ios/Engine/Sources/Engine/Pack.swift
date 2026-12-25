@@ -160,6 +160,14 @@ public final class Pack {
         }
     }
 
+    /// How often each word of the novel comes in each chapter.
+    func counts() -> [(word: Int, chapter: Int, count: Int)] {
+        (novel?.words ?? []).flatMap { x -> [(word: Int, chapter: Int, count: Int)] in
+            guard let i = words.index[x.id] else { return [] }
+            return (x.k ?? []).filter { $0.count == 2 }.map { (i, $0[0], $0[1]) }
+        }
+    }
+
     /// What the novel's words are, in the order they are taught, and the words of each chapter.
     func plan() -> (plan: Plan, chapters: [[Int]]) {
         guard let novel else { return (Plan(), []) }

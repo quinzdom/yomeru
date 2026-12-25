@@ -7,6 +7,8 @@ struct BookSheet: View {
     @State private var title = ""
     @State private var chapters: [Brain.Chapter] = []
     @State private var chosen: Brain.Chapter?
+    @State private var readable = 0.0
+    @State private var marks: [Brain.Mark] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,6 +32,7 @@ struct BookSheet: View {
             } else {
                 ScrollView {
                     VStack(spacing: 24) {
+                        reading.padding(.bottom, 8)
                         progress("本全体", chapters.reduce(0) { $0 + $1.block.words.count }, chapters.reduce(0) { $0 + $1.left }).accessibilityElement(children: .combine).padding(.bottom, 16)
                         ForEach(chapters) { row($0) }
                     }
@@ -39,19 +42,47 @@ struct BookSheet: View {
         }
         .monospacedDigit()
         .padding(.top, 12)
-        .task { if let n = await app.novel() { (title, chapters) = (n.title, n.chapters) } }
+        .task { if let n = await app.novel() { (title, chapters, readable, marks) = (n.title, n.chapters, n.readable, n.marks) } }
     }
 
     private func row(_ c: Brain.Chapter) -> some View {
-        Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left).contentShape(.rect) }
+        Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left, c.readable).contentShape(.rect) }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
     }
 
+    /// How much of the running text the person can read now, and how many words it takes to the next marks, as on jpdb.io.
+    private var reading: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.percent(readable)).look(48, bold: true)
+                Text("いま読める割合").foregroundStyle(Color.muted)
+            }
+            .accessibilityElement(children: .combine)
+            ForEach(marks, id: \.share) { m in
+                HStack {
+                    Text("\(Int((m.share * 100).rounded()))%").foregroundStyle(m.words == 0 ? Color.review : .ink)
+                    Spacer()
+                    if m.words == 0 { Image(systemName: "checkmark").foregroundStyle(Color.review).accessibilityLabel("読める") }
+                    else { Text("あと約\(Self.about(m.words).formatted())語").foregroundStyle(Color.muted) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// Never rounded up to a share that is not reached.
+    private static func percent(_ x: Double) -> String { ((x * 1000).rounded(.down) / 10).formatted(.number.precision(.fractionLength(1))) + "%" }
+    private static func about(_ n: Int) -> Int { n < 20 ? n : Int((Double(n) / 10).rounded()) * 10 }
+
     /// Words shown, or surely known before, of all the words written with kanji. Full when none is left to show.
-    private func progress(_ title: String, _ n: Int, _ left: Int) -> some View {
+    private func progress(_ title: String, _ n: Int, _ left: Int, _ readable: Double? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).lineLimit(1)
+            HStack(spacing: 12) {
+                Text(title).lineLimit(1)
+                Spacer()
+                if let readable { Text(Self.percent(readable)) }
+            }
             Color.line.frame(height: 6).overlay(alignment: .leading) { (left == 0 ? Color.review : .brand).scaleEffect(x: Double(n - left) / Double(max(1, n)), anchor: .leading) }
             HStack {
                 Text("\((n - left).formatted()) / \(n.formatted())語")

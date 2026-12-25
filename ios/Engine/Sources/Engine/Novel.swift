@@ -7,6 +7,8 @@ public struct Novel: Sendable {
         var id: String
         /// Chapter it first stands in, and how often it comes in the whole book.
         var c: Int, n: Int
+        /// Chapter and how often it comes there.
+        var k: [[Int]]?
         var s: [Sentence]
         /// The meaning it has in the first sentence and, where that helps, a fuller one: text and dictionary.
         var d: [[String]]?
@@ -25,14 +27,17 @@ public struct Novel: Sendable {
         /// The estimate says nothing about this spelling, so it is always shown.
         var ask: Int?
     }
-    private struct File: Decodable { var title: String, source: String, chapters: [String], new: [Extra], words: [Word] }
+    private struct File: Decodable { var title: String, source: String, chapters: [String], size: [Int]?, new: [Extra], words: [Word] }
 
     public let title: String, source: String, chapters: [String]
     let new: [Extra], words: [Word], hash: String
+    /// Running words of each chapter, also those without a card: kana, grammar, numbers.
+    let size: [Int]
 
     public init(_ data: Data) throws {
         let f = try JSONDecoder().decode(File.self, from: data)
         (title, source, chapters, new, words) = (f.title, f.source, f.chapters, f.new, f.words)
+        size = f.size ?? []
         hash = SHA256.hash(data: Data(f.new.map(\.id).joined(separator: "\n").utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 }

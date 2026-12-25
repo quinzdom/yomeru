@@ -21,11 +21,17 @@ def files(p):
         z=zipfile.ZipFile(p)
         for n in z.namelist():
             if n.endswith(('html','htm')) and 'nav' not in n and 'toc' not in n: yield n,z.read(n).decode('utf8','ignore')
+def clean(s):
+    s=re.sub(r'(?s)<head.*?</head>|<(rt|rp)\b.*?</\1>|<style.*?</style>|<!--.*?-->','',s); s=re.sub(r'\s*[\r\n]+\s*','',s) # a line break in the file is no line of the book
+    s=re.sub('<br[^>]*>|</p>|</div>|</h.>|</li>','\n',s); s=html.unescape(re.sub('<[^>]+>','',s))
+    return '\n'.join(x.strip() for x in s.split('\n') if x.strip())
 def text(p):
+    if p.endswith('.txt'):
+        s=open(p,encoding='utf-8').read(); s=re.sub('《[^》]*》|［＃[^］]*］|｜','',s); return '\n'.join(x.strip() for x in s.splitlines() if x.strip())
     o=[]
     for n,s in sorted(files(p)):
-        s=re.sub(r'(?s)<head.*?</head>|<(rt|rp)\b.*?</\1>|<style.*?</style>','',s); s=re.sub('<br[^>]*>|</p>|</div>|</h.>','\n',s); s=html.unescape(re.sub('<[^>]+>','',s))
-        if len(s.strip())>2000: o.append('\n'.join(x.strip() for x in s.split('\n') if x.strip()))
+        s=clean(s)
+        if len(s)>400 and sum('ぁ'<=c<='ん' for c in s)>.25*len(s): o.append(s)
     return '\n'.join(o)
 def rate(b):
     try: s=text(b['path'])

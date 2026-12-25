@@ -143,14 +143,38 @@ public actor Brain {
     }
 
     /// The novel: how many words of each chapter are still to be shown, and the words with the chance that the person reads them.
-    public struct Chapter: Sendable, Identifiable { public var id: Int, title: String, left: Int, block: WordBlock }
-    public func novel() -> (title: String, chapters: [Chapter])? {
+    public struct Chapter: Sendable, Identifiable {
+        public var id: Int, title: String, left: Int, block: WordBlock
+        /// Share of its running words the person can read, kana and grammar with them.
+        public var readable: Double
+    }
+    /// A share of the running words of the novel, and about how many words have to be learned until then, in the order they are taught. 0: reached.
+    public struct Mark: Sendable, Equatable { public var share: Double, words: Int }
+    public static let shares = [0.9, 0.95, 0.98, 0.99, 1]
+
+    public func novel() -> (title: String, chapters: [Chapter], readable: Double, marks: [Mark])? {
         guard let novel = content.novel else { return nil }
         let (now, tz) = clock(), p = learner.feed.chances(now: now, tz: tz), words = content.words
+        var unread = [Double](repeating: 0, count: chapters.count), gain: [Int: Double] = [:]
+        for x in content.counts() where unread.indices.contains(x.chapter) {
+            unread[x.chapter] += Double(x.count) * (1 - p[x.word])
+            gain[x.word, default: 0] += Double(x.count) * (1 - p[x.word])
+        }
+        let size = novel.size.count == chapters.count ? novel.size : chapters.map { max(1, $0.count) }, all = Double(max(1, size.reduce(0, +)))
+        let missing = unread.reduce(0, +)
+        let marks = Self.shares.map { share -> Mark in
+            var still = missing, words = 0.0
+            for i in plan.words {
+                if still <= max((1 - share) * all, 0.5) { break }
+                still -= gain[i] ?? 0
+                words += 1 - p[i]
+            }
+            return Mark(share: share, words: Int(words.rounded(.up)))
+        }
         return (novel.title, zip(novel.chapters, chapters).enumerated().map { i, x in
             Chapter(id: i, title: x.0, left: learner.feed.waiting(x.1, plan, hidden: learner.rest.hidden),
-                    block: WordBlock(id: i, words: x.1.map { MapWord(id: $0, spelling: words.w[$0], chance: p[$0], standing: learner.feed.standing(of: $0)) }))
-        })
+                    block: WordBlock(id: i, words: x.1.map { MapWord(id: $0, spelling: words.w[$0], chance: p[$0], standing: learner.feed.standing(of: $0)) }), readable: 1 - unread[i] / Double(max(1, size[i])))
+        }, 1 - missing / all, marks)
     }
 
     /// How many chapters, from the first, have had all their words shown; and the title of the last of these. Nil when the novel is not followed.

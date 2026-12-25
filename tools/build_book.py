@@ -121,7 +121,7 @@ def main():
         f = l.rstrip('\n').split('\t'); fixes[(f[0], f[1])] = f[2:]
     grade = dict(sqlite3.connect('file:%s?mode=ro' % os.path.join(ROOT, 'ios/Yomeru/Resources/pack.sqlite'), uri=True).execute('select c, grade from kanji'))
     items, new, unsure, away = {}, {}, collections.Counter(), {}
-    chapters = load(book); names = []
+    chapters = load(book); names = []; size = [0] * len(chapters) # running words of each chapter
     for c, lines in enumerate(chapters):
         names.append(lines[0][0].replace('　', ' '))
         for text, rubies in lines:
@@ -189,9 +189,10 @@ def main():
                         new[k] = {'id': k, 'w': o, 'r': r, 'like': b['id'] if b else None, 'def': e[0] if e else None,
                                   'ask': 1 if not b or any(grade.get(c, 8) > 3 for c in KJ.findall(o) if c not in b['w']) else 0}
                     t['w'] = k
+            size[c] += len(toks)
             for i, t in enumerate(toks):
                 if not t['w']: continue
-                it = items.setdefault(t['w'], {'id': t['w'], 'c': c, 'n': 0, 's': []}); it['n'] += 1
+                it = items.setdefault(t['w'], {'id': t['w'], 'c': c, 'n': 0, 'k': collections.Counter(), 's': []}); it['n'] += 1; it['k'][c] += 1
                 left, right = (t['mark'][0], sum(t['mark'])) if 'mark' in t else (t['a'], t['a'] + t['n'])
                 lo = max(text.rfind(x, 0, t['a']) for x in '。！？「」『』') + 1
                 hi = min([k + 1 for k in (text.find(x, t['a'] + t['n']) for x in '。！？') if k >= 0] + [k for k in (text.find(x, t['a'] + t['n']) for x in '「」『』') if k >= 0] + [len(text)])
@@ -220,7 +221,7 @@ def main():
             k = ''.join(f[0] for f in s['f'])
             if k not in seen: seen.add(k); keep.append(s)
             if len(keep) == 3: break
-        it['s'] = keep
+        it['s'] = keep; it['k'] = sorted(it['k'].items())
     wrong = meanings(items, new, words)
     usual = {} # the most common word with each kanji
     for w in words:
@@ -230,7 +231,7 @@ def main():
         k = [c for c in KJ.findall(n['w']) if c in usual]
         if k: n['as'] = min((usual[c] for c in k), key=lambda w: w['p'])['id']
     for w in wrong: print('WRONG', *w)
-    out = {'title': '万延元年のフットボール', 'source': '大江健三郎『万延元年のフットボール』', 'chapters': names, 'new': [{k: v for k, v in w.items() if k in ('id', 'w', 'r', 'like', 'as', 'ask') and v} for w in new.values()], 'words': list(items.values())}
+    out = {'title': '万延元年のフットボール', 'source': '大江健三郎『万延元年のフットボール』', 'chapters': names, 'size': size, 'new': [{k: v for k, v in w.items() if k in ('id', 'w', 'r', 'like', 'as', 'ask') and v} for w in new.values()], 'words': list(items.values())}
     json.dump(out, open(os.environ.get('OUT', os.path.join(ROOT, 'ios/Yomeru/Resources/book.json')), 'w'), ensure_ascii=False, separators=(',', ':'))
     print(names); print(len(items), 'words,', len(new), 'not in the list,', len(away), 'left out for want of a meaning; furigana of the book that did not fit:', len(unsure))
     with open(os.environ.get('LEFT', '/dev/stdout'), 'w') as f:

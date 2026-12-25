@@ -446,11 +446,11 @@ struct SpeedTests {
     let clock = Clock(), plain = try Pack(path: packPath)
     let known = try #require(plain.words.w.indices.filter { plain.words.w[$0].count == 3 }.max { plain.words.b[$0] < plain.words.b[$1] })
     let json: [String: Any] = [
-        "title": "本", "source": "作者『本』", "chapters": ["一", "二"],
+        "title": "本", "source": "作者『本』", "chapters": ["一", "二"], "size": [10, 10],
         "new": [["id": "90からだ|躰", "w": "躰", "r": "からだ", "as": plain.words.id[known], "ask": 1]],
         "words": [
-            ["id": plain.words.id[known], "c": 1, "n": 1, "s": [["f": [["これは", ""], [plain.words.w[known], "よみ"], ["だ。", ""]], "a": 3, "n": 3, "t": ["3,3,0,\(plain.words.id[known])"]]]],
-            ["id": "90からだ|躰", "c": 0, "n": 2, "s": [["f": [["僕の", ""], ["躰", "からだ"], ["。", ""]], "a": 2, "n": 1, "t": []]], "d": [["人のからだ。", "辞書"], ["ほかの意味。", "辞書"]]],
+            ["id": plain.words.id[known], "c": 1, "n": 1, "k": [[1, 1]], "s": [["f": [["これは", ""], [plain.words.w[known], "よみ"], ["だ。", ""]], "a": 3, "n": 3, "t": ["3,3,0,\(plain.words.id[known])"]]]],
+            ["id": "90からだ|躰", "c": 0, "n": 2, "k": [[0, 1], [1, 1]], "s": [["f": [["僕の", ""], ["躰", "からだ"], ["。", ""]], "a": 2, "n": 1, "t": []]], "d": [["人のからだ。", "辞書"], ["ほかの意味。", "辞書"]]],
         ]]
     let path = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite").path
     let b = try Brain(pack: packPath, novel: JSONSerialization.data(withJSONObject: json), log: path) { (clock.now, clock.tz) }
@@ -466,6 +466,9 @@ struct SpeedTests {
     #expect(card.proposal.purpose == .level || card.spelling == "躰")
     let all = try #require(await b.novel())
     #expect(all.chapters.map(\.left) == [1, 1])
+    // Of 20 running words three have a card: at worst 85% can be read, and marks above need words, never fewer for a higher one.
+    #expect(all.readable >= 0.85 && all.readable < 1 && all.chapters[0].readable >= 0.9)
+    #expect(all.marks.map(\.words) == all.marks.map(\.words).sorted() && all.marks.last?.words ?? 0 >= 1)
     var seen: [String] = []
     for _ in 0..<40 {
         let c = await b.start()

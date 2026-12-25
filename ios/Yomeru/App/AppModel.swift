@@ -302,7 +302,7 @@ final class AppModel {
 
     /// Shown from the first card on; before any answer it is the guess for an average person.
     func kanji() async -> [Brain.Kanji] { await brain?.kanji() ?? [] }
-    func novel() async -> (title: String, chapters: [Brain.Chapter])? { await brain?.novel() }
+    func novel() async -> (title: String, chapters: [Brain.Chapter], readable: Double, marks: [Brain.Mark])? { await brain?.novel() }
     /// New words come from the novel first.
     var follows = UserDefaults.standard.object(forKey: "followsNovel") as? Bool ?? true {
         didSet {
