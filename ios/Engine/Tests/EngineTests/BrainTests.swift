@@ -470,12 +470,19 @@ struct SpeedTests {
     for _ in 0..<40 {
         let c = await b.start()
         if c.proposal.purpose == .teach { seen.append(c.spelling) }
+        #expect(await b.chaptersSeen()?.count == (seen.isEmpty || c.spelling == "躰" && c.isNew ? 0 : 1))
         if c.spelling == "躰", seen.count == 1 {
+            #expect(c.chapter?.index == 0 && c.chapter?.left == 1)
             #expect(c.pieces.map(\.text).joined() == "僕の躰。" && c.definitions.first?.text == "人のからだ。" && c.more == ["ほかの意味。"] && c.credit == "作者『本』")
         }
+        if c.spelling == plain.words.w[known], c.isNew { #expect(c.pieces.map(\.text).joined() == "これは\(c.spelling)だ。" && c.isBook) }
         if seen.count == 2 { break }
         _ = try await b.answer(c.id, .init(known: true, via: .button, revealed: true, shownAt: clock.now, revealMs: 1, gradeMs: 2), next: nil)
         clock.now += 5000
     }
     #expect(seen == ["躰", plain.words.w[known]])
+    #expect(await b.chaptersSeen()?.title == "一")
+    let last = await b.start()
+    _ = try await b.answer(last.id, .init(known: false, via: .button, revealed: true, shownAt: clock.now, revealMs: 1, gradeMs: 2), next: nil)
+    #expect(await b.chaptersSeen()?.title == "二")
 }

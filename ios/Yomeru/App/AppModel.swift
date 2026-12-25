@@ -93,6 +93,13 @@ final class AppModel {
         } catch { failure = "\(error)" }
     }
 
+    /// Says once that every word of a chapter has been shown.
+    private func tellChapter() async {
+        guard let seen = await brain?.chaptersSeen(), seen.count > UserDefaults.standard.integer(forKey: "chaptersTold") else { return }
+        UserDefaults.standard.set(seen.count, forKey: "chaptersTold")
+        message = "この章の言葉を全部見ました！\n\n\(seen.title)\n\nもう読みはじめられます。"
+    }
+
     private func queue(_ job: @escaping (AppModel) async -> Void) {
         let before = work
         work = Task { await before?.value; await job(self) }
@@ -108,6 +115,7 @@ final class AppModel {
     private func refresh(_ id: String) async {
         guard let brain else { return }
         await count()
+        await tellChapter()
         guard card?.id == id else { return }
         canGoBack = await brain.canUndo
         let w = await brain.waits().map { (Self.text($0.known), Self.text($0.missed)) }
@@ -242,7 +250,7 @@ final class AppModel {
             return next
         }
     }
-    private func forgetGoalDays() { reached = []; UserDefaults.standard.removeObject(forKey: "goalDays") }
+    private func forgetGoalDays() { reached = []; UserDefaults.standard.removeObject(forKey: "chaptersTold"); UserDefaults.standard.removeObject(forKey: "goalDays") }
 
     func hideWord() {
         guard let card else { return }

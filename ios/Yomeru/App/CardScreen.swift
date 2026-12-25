@@ -344,7 +344,7 @@ struct CardScreen: View {
 private extension ShownCard {
     /// What is written over a card. A review has nothing (the user, 2026-12-24); the blank line keeps its sentence in place.
     var isMeasure: Bool { proposal.purpose == .level }
-    var label: String? { measuring.map { "測定　あと\($0)枚" } ?? (isMeasure ? "測定" : isNew ? "新しい言葉" : nil) }
+    var label: String? { measuring.map { "測定　あと\($0)枚" } ?? (isMeasure ? "測定" : isNew ? "新しい言葉" + (chapter.map { "　\($0.index + 1)章 あと\($0.left.formatted())語" } ?? "") : nil) }
 }
 
 private struct GainSign: View {

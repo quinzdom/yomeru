@@ -15,6 +15,9 @@ public struct ShownCard: Equatable, Sendable, Identifiable {
     public var credit: String, isBook: Bool
     /// Definitions for this person's band first.
     public var definitions: [Pack.Definition]
+    /// A new word of the novel: its chapter, from 0, and how many of the chapter's words are still to be shown, with this one.
+    public var chapter: (index: Int, left: Int)? { chapterIndex.map { ($0, chapterLeft) } }
+    var chapterIndex: Int?, chapterLeft = 0
     /// The other meanings of the same entry.
     public var more: [String] = []
     /// A sentence that makes the meaning clear, for the answer side.
@@ -150,6 +153,14 @@ public actor Brain {
         })
     }
 
+    /// How many chapters, from the first, have had all their words shown; and the title of the last of these. Nil when the novel is not followed.
+    public func chaptersSeen() -> (count: Int, title: String)? {
+        guard follows, let novel = content.novel else { return nil }
+        let word = learner.feed.front(plan, hidden: learner.rest.hidden)
+        let n = word < 0 ? chapters.count : chapters.firstIndex { $0.contains(word) } ?? 0
+        return (n, n > 0 ? novel.chapters[n - 1] : "")
+    }
+
     /// Chooses and prepares the card that follows a state. The state itself never changes here: what the feed did while
     /// choosing is part of the event of the answer, so the live state is always exactly the log, applied.
     /// The seed depends only on the person and the turn: the same moment gives the same card.
@@ -163,7 +174,11 @@ public actor Brain {
     private func prepare(_ proposal: Proposal, _ l: Learner, turn: Int, now: Double, tz: Double, only: Int? = nil) -> ShownCard {
         let word = proposal.word, words = content.words
         var rng = Rng(seed: ["sentence", .number(Double(l.seed)), .number(Double(turn))])
-        let uses = (content.novelUses(of: word) + content.uses(of: word)).filter { !l.rest.reported.contains($0.sentence) && (only == nil || only == $0.sentence) }
+        func fine(_ list: [SentenceUse]) -> [SentenceUse] { list.filter { !l.rest.reported.contains($0.sentence) && (only == nil || only == $0.sentence) } }
+        let bank = fine(content.uses(of: word)), novel = follows || bank.isEmpty ? fine(content.novelUses(of: word)) : []
+        let met = l.rest.sentences[word] ?? []
+        // The novel's own sentences until each has been shown, then all.
+        let uses = novel.contains { !met.contains($0.sentence) } ? novel : novel + bank
         let pKnow = l.knows(uses.lazy.flatMap(\.tokens), now: now, tz: tz), shown = l.rest.sentences[word] ?? []
         let detail = content.detail(of: word)
         let use = SentenceChooser.choose(uses, shown: shown, reveal: .little, rng: &rng, pKnow: pKnow).map { uses[$0] }
@@ -176,12 +191,14 @@ public actor Brain {
         let past = (try? log.history(of: words.id[word])) ?? (answers: 0, right: 0, last: nil)
         let band = l.feed.summary(now: now, tz: tz).band
         let definitions = content.definitions(of: word, in: use)
+        let chapter = follows && proposal.purpose == .teach ? chapters.firstIndex { $0.contains(word) } : nil
         return ShownCard(
             id: UUID().uuidString, word: word, wordID: words.id[word], spelling: words.w[word], reading: words.r[word], furi: detail.furi, proposal: proposal,
             pieces: use.map { SentenceChooser.layout($0, pKnow: pKnow) } ?? detail.furi.map { .init(text: $0.text, ruby: "", target: true, answer: $0.reading) },
             sentence: use?.sentence, sentenceClass: use?.revealing ?? 0, seenBefore: use.map { shown.contains($0.sentence) } ?? !shown.isEmpty,
             credit: credit.label, isBook: credit.isBook,
             definitions: band <= 3 ? definitions : definitions.filter { !$0.easy } + definitions.filter(\.easy),
+            chapterIndex: chapter, chapterLeft: chapter.map { l.feed.waiting(chapters[$0], plan, hidden: l.rest.hidden) } ?? 0,
             more: definitions.first?.easy == false || band > 3 ? content.more(of: word, in: use) : [],
             example: example.map { SentenceChooser.layout($0, pKnow: pKnow) } ?? [], exampleID: example?.sentence,
             seed: l.seed, isSaved: l.rest.saved.contains(word), turn: turn, isNew: l.feed.standing(of: word) == .unseen,

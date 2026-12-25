@@ -146,6 +146,15 @@ public struct MainFeed: FeedModel {
         return open.prefix(8).first { !kanji($0).contains(where: near.contains) } ?? open.first ?? -1
     }
 
+    /// The first word of the novel still to be shown, or -1.
+    func front(_ plan: Plan, hidden: Set<Int>) -> Int {
+        for at in stride(from: 0, to: plan.words.count, by: 64) {
+            let part = plan.words[at..<min(at + 64, plan.words.count)].filter { !hidden.contains($0) && (book.seen[$0] == nil || book.seen[$0]?.status == .parked) }
+            if let i = zip(part, test.predict(part)).first(where: { plan.always.contains($0.0) || $0.1 < Plan.sure }) { return i.0 }
+        }
+        return -1
+    }
+
     /// How many of these words are still to be shown.
     func waiting(_ list: [Int], _ plan: Plan, hidden: Set<Int>) -> Int {
         let open = list.filter { !hidden.contains($0) && (book.seen[$0] == nil || book.seen[$0]?.status == .parked) }
