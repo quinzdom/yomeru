@@ -182,48 +182,29 @@ struct Check: View, Animatable {
     }
 }
 
-/// The reward for the day's goal: the check, once, over the next card. It takes no touch, so nobody has to wait for it.
-struct GoalSign: View {
-    let app: AppModel
-    @State private var drawn = 0.0
-    @State private var strength = 0.0
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Check(progress: drawn, width: 9).frame(width: 112, height: 112)
-            Text("今日の\(app.goal)枚、達成！").look(20, bold: true)
-        }
-        .padding(36).background(.black.opacity(0.85))
-        .opacity(strength)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onChange(of: app.goalTurn) {
-            (drawn, strength) = (0, 1)
-            withAnimation(.easeOut(duration: 0.6)) { drawn = 1 }
-            withAnimation(.easeIn(duration: 0.4).delay(1.8)) { strength = 0 }
-            AccessibilityNotification.Announcement("今日の目標を達成しました").post()
-        }
-    }
-}
-
-/// Brain rot: the reviews left today, in a ring that closes when none is.
+/// The reviews left today, in a ring that closes when none is. A tap changes between how many and how long (the user, 2026-12-26).
 struct ReviewRing: View {
     let app: AppModel
+    @State private var showsTime = false
     var body: some View {
         let share = app.toReview == 0 ? 1 : Double(app.reviewed) / Double(app.reviewed + app.toReview)
         ZStack {
             Circle().stroke(.black.opacity(0.22), lineWidth: 5)
             Circle().trim(from: 0, to: share).stroke(.black, lineWidth: 5).rotationEffect(.degrees(-90)).animation(.easeOut(duration: 0.35), value: share)
-            Text("\(app.toReview)").font(Look.font(17, bold: true)).monospacedDigit().offset(y: 2).minimumScaleFactor(0.5).padding(7)
+            if showsTime, let t = app.timeLeft {
+                Text(t.replacing("時間", with: "時間\n")).font(Look.font(t.contains("時間") ? 12 : 15, bold: true)).multilineTextAlignment(.center).lineLimit(2).offset(y: 2).minimumScaleFactor(0.5).padding(6)
+            } else {
+                Text("\(app.toReview)").font(Look.font(17, bold: true)).offset(y: 2).lineLimit(1).minimumScaleFactor(0.5).padding(7)
+            }
         }
-        .lineLimit(1).frame(width: 50, height: 50).padding(7)
-        .overlay(alignment: .bottom) { if let t = app.timeLeft { Text(t).font(Look.font(13, bold: true)).monospacedDigit().fixedSize().offset(y: 14) } }
-        .padding(.bottom, app.timeLeft == nil ? 0 : 14).contentShape(.rect)
-        .accessibilityElement().accessibilityLabel("今日の復習、残り\(app.toReview)枚" + (app.timeLeft.map { "、\($0)" } ?? ""))
+        .monospacedDigit().frame(width: 50, height: 50).padding(7).contentShape(.rect)
+        .onTapGesture { showsTime.toggle() }
+        .accessibilityElement().accessibilityLabel("今日の復習、残り\(app.toReview)枚" + (app.timeLeft.map { "、約\($0)" } ?? ""))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// Brain rot: the day's goal is a page of the feed. A swipe up or a tap goes on.
+/// The day's goal is a page of the feed. A swipe up or a tap goes on.
 struct GoalPage: View {
     let app: AppModel, leave: () -> Void
     @State private var drawn = 0.0

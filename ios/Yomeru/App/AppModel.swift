@@ -170,7 +170,7 @@ final class AppModel {
     private(set) var toReview = 0
     private var secondsLeft = 0.0
     /// About how long the reviews left today will take; nil when none is left.
-    var timeLeft: String? { toReview > 0 ? "約" + Self.time(secondsLeft) : nil }
+    var timeLeft: String? { toReview > 0 ? Self.time(secondsLeft) : nil }
     /// No finer than the estimate is good for: minutes up to ten, then steps of five, over an hour of ten.
     static func time(_ seconds: Double) -> String {
         let m = seconds / 60, step = m <= 10 ? 1.0 : m < 57.5 ? 5 : 10

@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 
 /// The sheets: black, white and one blue, with a quiet green for reviews; thin type, square corners and 5-point gaps after dcdnt.xyz.
-/// The card has two looks of its own: `Based`, after Anki, and brain rot, one full colour a card.
+/// The card is one full colour with black type.
 enum Look {
     static let ink = rgb(0xFFFFFF), muted = rgb(0x8E8E93), soft = rgb(0xB4B4B9), line = rgb(0x262628), green = rgb(0x2E8B57), red = rgb(0xC0504D)
     /// The person's own colour.
     static var accent: UIColor { Accent.now.color }
     static let gap = 5.0
-    /// Brain rot: the ground of a review, and of the page for the day's goal. A new word stands on `accent`, a measuring card on `sun`,
+    /// The ground of a review, and of the page for the day's goal. A new word stands on `accent`, a measuring card on `sun`,
     /// which is none of the colours a person can choose.
     static let leaf = rgb(0x4DB37E), sun = rgb(0xF2BE22), forest = rgb(0x1F6B42)
 
@@ -29,7 +29,7 @@ extension Color {
     static var brand: Color { Color(Look.accent) }
 }
 
-/// メインの色: new words in brain rot mode, and charts, maps and links in the sheets. Green stays for reviews.
+/// メインの色: new words, and charts, maps and links in the sheets. Green stays for reviews.
 /// Black type reads on every one of them (6.5:1 or more).
 enum Accent: String, CaseIterable {
     case blue = "青", purple = "紫", pink = "ピンク", red = "赤", orange = "オレンジ", grey = "グレー"
@@ -82,37 +82,5 @@ extension View {
             .presentationBackground(.black)
             .presentationCornerRadius(0)
             .presentationDragIndicator(.visible)
-    }
-}
-
-/// Based mode, after Anki 26.9: black on white or white on black as the phone is set, one plain face, a bar with round buttons.
-enum Based {
-    private static func pair(_ light: Int, _ dark: Int) -> UIColor {
-        let (day, night) = (Look.rgb(light), Look.rgb(dark))
-        return UIColor { @Sendable in $0.userInterfaceStyle == .dark ? night : day } // asked for on any thread
-    }
-    static let ink = pair(0x000000, 0xFFFFFF), paper = Color(pair(0xFFFFFF, 0x000000)), bar = Color(pair(0xF5F5F5, 0x161616))
-    static let button = Color(pair(0xFFFFFF, 0x454545)), edge = Color(pair(0xC4C4C4, 0x454545)), line = Color(pair(0xC4C4C4, 0x333333)), rule = Color(pair(0x808080, 0x808080))
-    static let soft = Color(pair(0x5C5C5C, 0xA8A8A8))
-    /// Anki's own colours for new cards and reviews.
-    static let new = Color(pair(0x1D4ED8, 0x60A5FA)), review = Color(pair(0x15803D, 0x4ADE80)), measure = Color(pair(0x8A5A00, 0xFBBF24))
-
-    /// Helvetica, with Hiragino Sans for Japanese.
-    static func font(_ size: Double, bold: Bool = false) -> Font {
-        let d = UIFontDescriptor(fontAttributes: [.name: bold ? "Helvetica-Bold" : "Helvetica", .cascadeList: [UIFontDescriptor(name: bold ? "HiraginoSans-W6" : "HiraginoSans-W3", size: size)]])
-        return Font(UIFont(descriptor: d, size: size))
-    }
-}
-
-/// Anki's round button; the area around it takes the touch too.
-struct RoundButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Based.font(16)).foregroundStyle(Color(Based.ink)).lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 38)
-            .background(Based.button, in: .capsule).overlay { Capsule().strokeBorder(Based.edge) }
-            .opacity(configuration.isPressed ? 0.5 : 1)
-            .padding(.vertical, 5)
-            .contentShape(.rect)
     }
 }

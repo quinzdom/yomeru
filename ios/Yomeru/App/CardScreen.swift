@@ -2,7 +2,7 @@ import Engine
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The whole app: a sentence, its answer, two buttons. Based mode is Anki; brain rot mode is TikTok, swiped, one colour a card.
+/// The whole app: a sentence and its answer, one colour a card, swiped as in TikTok.
 struct CardScreen: View {
     @Bindable var app: AppModel
     @State private var isImporting = false
@@ -14,15 +14,13 @@ struct CardScreen: View {
     @State private var showsBook = false
     @State private var width: CGFloat = 0
     @State private var height: CGFloat = 0
-    /// In brain rot mode the card fills the screen, and its text keeps clear of these.
+    /// The card fills the screen, and its text keeps clear of these.
     @State private var insets = EdgeInsets()
     @State private var showsGoal = false
     /// The person's own text size, on top of the phone's setting.
     @AppStorage("textScale") private var scale = 1.0
     @AppStorage("showsSources") private var showsSources = false
     @AppStorage("vibrates") private var vibrates = true
-    /// Brain rot mode. Up or right is 読めた, left is 読めなかった.
-    @AppStorage("swipes") private var swipes = false
     @AppStorage("chimes") private var chimes = true
     @AppStorage(Accent.key) private var accent = Accent.blue
     @State private var chime = Chime()
@@ -40,12 +38,10 @@ struct CardScreen: View {
     /// Where the old card goes: one whole screen up, left, or down for 戻る.
     @State private var turn = CGSize.zero
     @State private var landed = false
-    private var swiping: Bool { swipes && !voiceOver }
     private static let scales = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]
 
     var body: some View {
         VStack(spacing: 0) {
-            if !swiping { toolbar }
             Group {
                 if let failure = app.failure {
                     ContentUnavailableView("開けませんでした", systemImage: "exclamationmark.triangle", description: Text(failure))
@@ -59,7 +55,7 @@ struct CardScreen: View {
                                 .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.minY <= 2 - $0.contentInsets.top } action: { atStart = $1 }
                                 .onTapGesture { tap(at: $0.x) }
                                 .environment(\.onTextTap, TapAction { tap(at: $0) })
-                                .simultaneousGesture(swipe, isEnabled: swiping)
+                                .simultaneousGesture(swipe) // up or right is 読めた, left is 読めなかった, down is 戻る
                                 .offset(old == nil ? .zero : CGSize(width: -turn.width, height: -turn.height))
                         }
                     }
@@ -71,26 +67,23 @@ struct CardScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea(edges: swiping ? .all : [])
+            .ignoresSafeArea()
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if app.card != nil, !swiping { bar } }
-            .overlay(alignment: .bottomTrailing) { if app.card != nil, swiping { rail } }
-            .overlay(alignment: .bottom) { if app.card != nil, swiping { hints } }
-            .overlay(alignment: .bottom) { if swiping { AnswerSign(given: app.given, known: Color(Look.forest), isLabelled: true).frame(height: 40) } }
-            .overlay(alignment: .bottom) { GainSign(gain: app.gain, flashy: swiping).padding(.bottom, swiping ? 48 : 96) }
-            .overlay { if !swiping { GoalSign(app: app) } }
-            .overlay { if showsGoal, swiping { GoalPage(app: app, leave: leaveGoal).transition(.move(edge: .bottom)) } }
+            .overlay(alignment: .bottomTrailing) { if app.card != nil { rail } }
+            .overlay(alignment: .bottom) { if app.card != nil { if voiceOver { buttons } else { hints } } }
+            .overlay(alignment: .bottom) { AnswerSign(given: app.given).frame(height: 40) }
+            .overlay(alignment: .bottom) { GainSign(gain: app.gain).padding(.bottom, 48) }
+            .overlay { if showsGoal { GoalPage(app: app, leave: leaveGoal).transition(.move(edge: .bottom)) } }
             .onChange(of: app.card?.id) { if old != nil, landed { finish() } }
             .onChange(of: app.message) { if app.message != nil { finish() } }
         }
-        .background(swiping ? app.card.map(ground) ?? .black : Based.paper)
+        .background(app.card.map(ground) ?? .black)
         .tint(.primary)
-        .preferredColorScheme(swiping ? (showsGoal ? .dark : .light) : nil)
-        .task(id: swiping) { if swiping { await chime.prepare() } }
+        .preferredColorScheme(app.card == nil || showsGoal ? .dark : .light)
+        .task { await chime.prepare() }
         .sensoryFeedback(.impact(weight: .light), trigger: app.given) { _, given in vibrates && given != nil }
         .sensoryFeedback(.success, trigger: app.goalTurn) { _, _ in vibrates }
         .onChange(of: app.goalTurn) {
-            guard swiping else { return }
             sound(.goal)
             app.left() // the page is no thinking time
             withAnimation(.easeOut(duration: 0.35)) { showsGoal = true }
@@ -110,10 +103,10 @@ struct CardScreen: View {
         .alert(app.message ?? "", isPresented: Binding(get: { app.message != nil }, set: { if !$0 { app.message = nil } })) { Button("OK") {} }
     }
 
-    /// A tap opens the answer; then the left half of the screen is 読めなかった and the right half 読めた, as the buttons are.
+    /// A tap opens the answer; then the left half of the screen is 読めなかった and the right half 読めた, as the signs at the bottom say.
     private func tap(at x: CGFloat) {
         if TextSelection.end() { return } // this tap only lets go of the selected text
-        if !app.isOpen { app.reveal() } else if app.isMissed { leave(false) } else if swiping { leave(x >= width / 2) } else { app.answer(x >= width / 2) }
+        if !app.isOpen { app.reveal() } else if app.isMissed { leave(false) } else { leave(x >= width / 2) }
     }
 
     private func leaveGoal() {
@@ -125,11 +118,11 @@ struct CardScreen: View {
 
     private func page(_ p: Page) -> some View {
         ScrollView {
-            CardText(card: p.card, isOpen: p.isOpen, helpsReading: app.helpsReading, showsSources: showsSources, scale: scale, height: swiping ? max(0, height - insets.top - insets.bottom - 48) : nil, waits: p.waits)
-                .padding(.horizontal, swiping ? 24 : 20).padding(.vertical, swiping ? 24 : 20)
+            CardText(card: p.card, isOpen: p.isOpen, helpsReading: app.helpsReading, showsSources: showsSources, scale: scale, height: max(0, height - insets.top - insets.bottom - 48), waits: p.waits)
+                .padding(24)
         }
-        .safeAreaPadding(swiping ? insets : EdgeInsets())
-        .background(swiping ? ground(p.card) : .clear)
+        .safeAreaPadding(insets)
+        .background(ground(p.card))
         .id(p.card.id)
         .transition(.identity)
         .contentShape(.rect)
@@ -188,11 +181,11 @@ struct CardScreen: View {
         withTransaction(now) { (old, drag, turn, landed) = (nil, .zero, .zero, false) }
     }
 
-    private func sound(_ s: Chime.Sound) { if swiping, chimes { Task { [chime] in await chime.play(s) } } }
+    private func sound(_ s: Chime.Sound) { if chimes { Task { [chime] in await chime.play(s) } } }
 
-    /// 戻る: the button, or a swipe down as in TikTok, which glides.
+    /// 戻る: a swipe down as in TikTok, which glides, or the button for VoiceOver.
     private func goBack(speed: CGFloat? = nil) {
-        guard swiping, let card = app.card else { return app.goBack() }
+        guard let card = app.card else { return }
         sound(.back)
         if let speed { glide(Page(card: card, isOpen: app.isOpen, waits: waits), to: CGSize(width: 0, height: height), speed: speed) }
         app.goBack()
@@ -200,61 +193,15 @@ struct CardScreen: View {
 
     private func settle() { withAnimation(.easeOut(duration: 0.15)) { drag = .zero } }
 
-    /// Only what is needed with a card: back, once there is an answer to take back, and the menu.
-    private var toolbar: some View {
-        HStack {
-            Button { app.goBack() } label: { icon("戻る", "arrow.uturn.backward") }.disabled(!app.canGoBack).opacity(app.canGoBack ? 1 : 0)
-            Spacer()
-            menu
-        }
-        .font(.system(size: 18, weight: .medium))
-        .foregroundStyle(Color(Based.ink))
-        .padding(.horizontal, 4)
-    }
-
     /// The whole area takes the touch, not only the drawn icon: the frame has to be inside the label of the button.
     private func icon(_ title: String, _ image: String) -> some View {
         Label(title, systemImage: image).labelStyle(.iconOnly).frame(width: 64, height: 56).contentShape(.rect)
     }
 
-    /// Anki's bar: what kind of card this is and how far the day is, over the buttons.
-    private var bar: some View {
-        VStack(spacing: 0) {
-            Group {
-                if app.isOpen, showsSources, let w = app.waits {
-                    HStack(spacing: 12) { Text(w.missed).frame(maxWidth: .infinity); Text(w.known).frame(maxWidth: .infinity) }
-                } else if let card = app.card {
-                    HStack(spacing: 12) {
-                        if let label = card.label { Text(label).foregroundStyle(card.isMeasure ? Based.measure : Based.new) }
-                        let isDone = app.goal > 0 && app.done >= app.goal
-                        Text(app.goal > 0 ? "\(app.done) / \(app.goal)" : "\(app.done)").foregroundStyle(isDone ? Based.review : Color(Based.ink))
-                            .accessibilityLabel(app.goal > 0 ? "今日 \(app.done)枚、目標 \(app.goal)枚" : "今日 \(app.done)枚")
-                        if let t = app.timeLeft { Text("復習あと\(t)").foregroundStyle(Color(Based.soft)) }
-                    }
-                }
-            }
-            .font(Based.font(13)).monospacedDigit().foregroundStyle(Color(Based.ink)).lineLimit(1).frame(height: 18)
-            HStack(spacing: 12) {
-                if app.isOpen {
-                    Button("読めなかった") { app.answer(false) }
-                    Button("読めた") { app.answer(true) }
-                } else {
-                    Button("答えを見る") { app.reveal() }.frame(maxWidth: 180)
-                }
-            }
-            .buttonStyle(RoundButton())
-        }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
-        .frame(maxWidth: .infinity)
-        .background { AnswerSign(given: app.given) }
-        .background(Based.bar)
-        .overlay(alignment: .top) { Based.line.frame(height: 1) }
-    }
-
-    /// Brain rot: today's ring and the menu, at the right as in TikTok.
+    /// Today's ring and the menu, at the right as in TikTok.
     private var rail: some View {
         VStack(spacing: 4) {
-            Button { showsStats = true } label: { ReviewRing(app: app) }
+            ReviewRing(app: app)
             menu
         }
         .font(.system(size: 24, weight: .bold))
@@ -279,9 +226,22 @@ struct CardScreen: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    /// VoiceOver keeps the swipes for itself.
+    private var buttons: some View {
+        HStack {
+            if app.canGoBack { Button("戻る") { goBack() } }
+            Spacer()
+            if app.isMissed { Button("次へ") { leave(false) } }
+            else if app.isOpen { Button("読めなかった") { leave(false) }; Button("読めた") { leave(true) } }
+            else { Button("答えを見る") { app.reveal() } }
+        }
+        .buttonStyle(.plain).look(16, bold: true).foregroundStyle(.black).lineLimit(1)
+        .padding(.horizontal, 24).padding(.bottom, 12)
+    }
+
     /// When the word comes back after each swipe.
     private var waits: String? {
-        guard showsSources, swiping, app.isOpen, let w = app.waits else { return nil }
+        guard showsSources, app.isOpen, let w = app.waits else { return nil }
         return app.isMissed ? w.missed : "← \(w.missed)　　↑ \(w.known)"
     }
 
@@ -301,11 +261,6 @@ struct CardScreen: View {
                 Button("読みたい本", systemImage: "book") { showsBook = true }
                 Button("20枚で測り直す", systemImage: "gauge.with.needle") { app.measure() }
             }
-            Picker("モード", selection: $swipes) {
-                Text("Based").tag(false)
-                Text("Brain rot").tag(true)
-            }
-            .pickerStyle(.inline)
             Section("このカード") {
                 Button("言葉を聞く", systemImage: "speaker.wave.2") { app.speak() }
                 Button("言葉を出さない", systemImage: "eye.slash") { app.hideWord() }
@@ -323,7 +278,7 @@ struct CardScreen: View {
                         ForEach(Accent.allCases, id: \.self) { a in Label { Text(a.rawValue) } icon: { a.swatch }.tag(a) }
                     } label: { Label("メインの色", systemImage: "paintpalette") }
                     .pickerStyle(.menu)
-                    if swipes { Toggle("スワイプの音", systemImage: "speaker.wave.1", isOn: $chimes) }
+                    Toggle("スワイプの音", systemImage: "speaker.wave.1", isOn: $chimes)
                     Toggle("振動", systemImage: "iphone.radiowaves.left.and.right", isOn: $vibrates)
                     Toggle("詳しい情報", systemImage: "info.circle", isOn: $showsSources)
                 }
@@ -349,12 +304,12 @@ private extension ShownCard {
 }
 
 private struct GainSign: View {
-    let gain: AppModel.Gain?, flashy: Bool
+    let gain: AppModel.Gain?
     @State private var strength = 0.0
 
     var body: some View {
-        Text("覚えた　今日\(gain?.today ?? 0)語").look(14).monospacedDigit().foregroundStyle(flashy ? Color(Look.leaf) : Based.review)
-            .padding(.horizontal, 12).padding(.vertical, 6).background(flashy ? .black : Based.paper)
+        Text("覚えた　今日\(gain?.today ?? 0)語").look(14).monospacedDigit().foregroundStyle(Color(Look.leaf))
+            .padding(.horizontal, 12).padding(.vertical, 6).background(.black)
             .opacity(strength)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -368,9 +323,6 @@ private struct GainSign: View {
 /// What was answered: half of the bar at the bottom fills up, the right half green for 読めた, the left half red for 読めなかった, gone after 0.8 seconds. It never holds up the next card.
 private struct AnswerSign: View {
     let given: AppModel.Given?
-    var known = Color.review, missed = Color.missed
-    /// It covers the hints, so it says them again.
-    var isLabelled = false
     @State private var strength = 0.0
 
     var body: some View {
@@ -379,9 +331,10 @@ private struct AnswerSign: View {
             if isKnown { Color.clear }
             Color.clear
                 .overlay(alignment: isKnown ? .trailing : .leading) {
-                    if isLabelled { Text(isKnown ? "↑→ 読めた" : "← 読めなかった").look(14, bold: true).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 24) }
+                    // it covers the hints, so it says them again
+                    Text(isKnown ? "↑→ 読めた" : "← 読めなかった").look(14, bold: true).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 24)
                 }
-                .background(isKnown ? known : missed, ignoresSafeAreaEdges: .bottom)
+                .background(isKnown ? Color(Look.forest) : .missed, ignoresSafeAreaEdges: .bottom)
             if !isKnown { Color.clear }
         }
         .opacity(strength)
@@ -411,32 +364,13 @@ private struct MiddleHint: View {
 
 private struct CardText: View {
     let card: ShownCard, isOpen: Bool, helpsReading: Bool, showsSources: Bool, scale: Double
-    /// Set in brain rot mode: the height to fill.
-    var height: CGFloat? = nil, waits: String? = nil
+    /// The height to fill.
+    let height: CGFloat, waits: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .footnote) private var creditSize = 13.0
 
-    var body: some View { if let height { brainRot(height) } else { based } }
-
-    /// Anki's card: everything in the middle, the word bold, a rule over the answer.
-    private var based: some View {
-        VStack(spacing: 18) {
-            sentence(JapaneseText(card.pieces, size: 25 * scale, relativeTo: .title2, color: Based.ink, centered: true, typeSize: typeSize))
-            if isOpen {
-                Based.rule.frame(height: 1)
-                VStack(spacing: 8) {
-                    answer(JapaneseText(spelled, size: 22 * scale, relativeTo: .title2, bold: true, color: Based.ink, centered: true, typeSize: typeSize))
-                    if let meaning { JapaneseText(meaning, size: 19 * scale, color: Based.ink, centered: true, typeSize: typeSize) }
-                    others(15.5, UIColor(Based.soft)).padding(.top, 6)
-                }
-                if showsSources { details(Based.soft, Color(Based.ink)).padding(.top, 12) }
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     /// One colour, black type, the word in a black box that turns white with the answer.
-    private func brainRot(_ height: CGFloat) -> some View {
+    var body: some View {
         VStack(spacing: 48) {
             Text(card.label ?? " ").accessibilityHidden(card.label == nil).font(Look.font((creditSize + 2) * scale, bold: true))
             sentence(JapaneseText(card.pieces, size: 32 * scale, relativeTo: .title1, bold: true, color: .black, targetColor: isOpen ? .black : .white, centered: true, box: isOpen ? .white : .black, typeSize: typeSize))
@@ -444,9 +378,9 @@ private struct CardText: View {
                 VStack(spacing: 32) {
                     answer(JapaneseText(spelled, size: 24 * scale, relativeTo: .title2, bold: true, color: .black, centered: true, typeSize: typeSize))
                     if let meaning { JapaneseText(meaning, size: 19.5 * scale, color: .black, centered: true, typeSize: typeSize) }
-                    others(16, .black).padding(.top, -12)
+                    others.padding(.top, -12)
                 }
-                if showsSources { details(.black, .black) }
+                if showsSources { details }
                 if let waits { Text(waits).font(Look.font((creditSize + 1) * scale)).monospacedDigit() }
             }
         }
@@ -459,10 +393,10 @@ private struct CardText: View {
     private var meaning: [Piece]? { card.definitions.first?.furi.map { Piece(text: $0.text, ruby: helpsReading ? $0.reading : "") } }
 
     /// The other meanings of the entry, each on its own.
-    @ViewBuilder private func others(_ size: Double, _ color: UIColor) -> some View {
+    @ViewBuilder private var others: some View {
         if !card.more.isEmpty {
             VStack(spacing: 8) {
-                ForEach(card.more, id: \.self) { JapaneseText([Piece(text: $0, ruby: "")], size: size * scale, color: color, centered: true, typeSize: typeSize) }
+                ForEach(card.more, id: \.self) { JapaneseText([Piece(text: $0, ruby: "")], size: 16 * scale, color: .black, centered: true, typeSize: typeSize) }
             }
         }
     }
@@ -476,17 +410,17 @@ private struct CardText: View {
     private func answer(_ text: JapaneseText) -> some View { text.accessibilityIdentifier("reading") }
 
     /// 詳しい情報: about the word, about the person and the word, and where the texts are from.
-    private func details(_ name: Color, _ value: Color) -> some View {
+    private var details: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
             ForEach(rows.filter { !$0.value.isEmpty }, id: \.name) { r in
                 GridRow {
                     Text(r.name).fixedSize()
-                    Text(r.value).foregroundStyle(value)
+                    Text(r.value)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-        .font(Look.font(creditSize * scale)).foregroundStyle(name).monospacedDigit()
+        .font(Look.font(creditSize * scale)).monospacedDigit()
     }
 
     private var rows: [(name: String, value: String)] {
