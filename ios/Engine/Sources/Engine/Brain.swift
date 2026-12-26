@@ -508,6 +508,9 @@ public actor Brain {
         return learner.feed.forecast(7, now: now, tz: tz, hidden: learner.rest.hidden)
     }
 
+    /// Days between the last review and the next, for every word in review, the shortest first.
+    public func intervals() -> [Int] { learner.feed.intervals(tz: clock().tz, hidden: learner.rest.hidden).sorted() }
+
     /// Which day it is, the cards answered on it, of the first reviews of the day those done and those left, and the seconds those left will take.
     public func done() throws -> (day: Int, cards: Int, reviewed: Int, left: Int, seconds: Double) {
         let d = try diary()

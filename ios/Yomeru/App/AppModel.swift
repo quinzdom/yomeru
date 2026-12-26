@@ -308,6 +308,7 @@ final class AppModel {
 
     func diary() async -> Brain.Diary? { try? await brain?.diary() }
     func forecast() async -> [Double] { await brain?.forecast() ?? [] }
+    func intervals() async -> [Int] { await brain?.intervals() ?? [] }
     func progress() async -> Brain.Progress? { try? await brain?.progress() }
 
     /// Shown from the first card on; before any answer it is the guess for an average person.

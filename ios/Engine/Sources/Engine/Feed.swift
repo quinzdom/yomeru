@@ -210,6 +210,15 @@ public struct MainFeed: FeedModel {
         return (days, again)
     }
 
+    /// Days from the last review of every word in review to its next; 0 for the same day.
+    func intervals(tz: Double, hidden: Set<Int>) -> [Int] {
+        let srs = srs(tz)
+        return book.cards.compactMap { i, c in
+            guard !hidden.contains(i), book.seen[i]?.status == .taught, let last = c.lastDay ?? c.last.map(srs.dayOf) else { return nil }
+            return max(0, (c.dueDay ?? srs.dayOf(c.due)) - last)
+        }
+    }
+
     /// About how many words will have their first review of the day tomorrow and on the days after, if every day's reviews are done:
     /// the due dates known today are not enough, for the words of today come back too. Plays the days through a few times with the
     /// chances and the schedule of FSRS. New words still to come are not in it.

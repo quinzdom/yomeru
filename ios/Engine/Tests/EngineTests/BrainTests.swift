@@ -200,6 +200,7 @@ struct BrainTests {
             if isFirst { dueOn[card.word] = day }
             if dueOn[card.word] == day { d.reviewing += i % 50 == 0 ? 60 : 2 } // its repeats too
             if card.proposal.purpose == .teach, last[card.word] == nil { d.met += 1; metOn[card.word] = day }
+            if card.proposal.purpose == .level { d.measured += 1 }
             if metOn[card.word] == day { d.meeting += i % 50 == 0 ? 60 : 2 }
             (days[day], last[card.word]) = (d, day)
             if i % 40 == 0 { #expect(now.day == day && now.cards == d.cards && now.reviewed == d.kept + d.forgotten) }
@@ -207,6 +208,7 @@ struct BrainTests {
         let d = try await b.diary()
         #expect(d.days == days && d.days.count > 8)
         #expect(d.last(1) == d.now && d.last(10_000).cards == days.values.reduce(0) { $0 + $1.cards })
+        #expect(d.days.values.allSatisfy { $0.again >= 0 } && d.last(10_000).again > 0 && d.last(10_000).measured > 0)
         #expect(d.last(10_000).kept > 20 && d.last(10_000).forgotten > 5)
         // Nobody's pace yet: 10 seconds; then their own, and a day takes its cards times that.
         #expect(Brain.Diary().pace == 10 && d.last(14).reviewing > 0 && d.pace > 2 && d.pace < 10)
@@ -257,6 +259,10 @@ struct BrainTests {
         let m = await b.maturity()
         #expect(m.total == (await b.state.feed.cards.count))
         #expect(m.fresh > 0 && m.young > 0 && m.mature > 0, "\(m)")
+        // Whole days there, study days here: a word can be on the other side of a border by one day.
+        let days = await b.intervals()
+        #expect(days == days.sorted() && days.count <= m.total && days.count > m.total / 2 && days.first ?? -1 >= 0)
+        #expect(days.count { $0 > 21 } <= m.mature && days.count { $0 >= 20 } >= days.count - m.fresh - m.young)
     }
 
     @Test func definitionFollowsTheSentence() throws {

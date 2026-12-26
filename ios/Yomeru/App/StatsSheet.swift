@@ -1,12 +1,13 @@
 import Engine
 import SwiftUI
 
-/// 統計: today, what the person can read, the last seven days, the next seven, and the calendar. Nothing to set or choose, and no explanations.
+/// 統計: today, what the person can read, the last seven days and every answer since, the next seven, how far apart the reviews are, and the calendar.
 struct StatsSheet: View {
     let app: AppModel
     @State private var diary: Brain.Diary?
     @State private var progress: Brain.Progress?
     @State private var forecast: [Double] = []
+    @State private var intervals: [Int] = []
 
     var body: some View {
         ScrollView {
@@ -17,10 +18,12 @@ struct StatsSheet: View {
                     part("答えたカード") {
                         columns((diary.today - 6...diary.today).map { ($0 == diary.today ? "今日" : Self.weekday($0), diary.days[$0]?.cards ?? 0) }, bright: 6, .brand)
                     }
+                    if !diary.days.isEmpty { part("学習") { StudyChart(diary: diary) } }
                     part("これからの復習の予想") {
                         let n = forecast.map { Int($0.rounded()) }
                         columns(n.indices.map { ($0 == 0 ? "明日" : Self.weekday(diary.today + 1 + $0), n[$0]) }, times: n.map { Double($0) * diary.pace }, bright: 0, .review)
                     }
+                    if !intervals.isEmpty { part("復習間隔") { IntervalChart(days: intervals) } }
                     part("カレンダー") { calendar(diary) }
                 }
             }
@@ -29,7 +32,7 @@ struct StatsSheet: View {
             .padding(.vertical, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .task { let ahead = await app.forecast(); (diary, progress, forecast) = (await app.diary(), await app.progress(), ahead) }
+        .task { let ahead = await app.forecast(); (diary, progress, forecast, intervals) = (await app.diary(), await app.progress(), ahead, await app.intervals()) }
     }
 
     // MARK: Today
