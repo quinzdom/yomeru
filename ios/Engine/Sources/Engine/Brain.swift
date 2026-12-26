@@ -480,6 +480,11 @@ public actor Brain {
         /// already answered today that come back today.
         public var due = [Int](repeating: 0, count: 14), again = 0
         public init() {}
+        /// Seconds one due word takes on its day, repeats after a miss included: this person's last 14 days, and as long as those hold
+        /// few reviews mostly the 10 seconds first measured (73 reviews, 2026-12-26).
+        public var pace: Double { let d = last(14); return (20 * 10 + d.reviewing) / Double(20 + d.kept + d.forgotten) }
+        /// About how long the reviews left today will take.
+        public var secondsLeft: Double { Double(due[0]) * pace }
         public var now: EventLog.Day { days[today] ?? .init() }
         /// The last `n` days added up, today included.
         public func last(_ n: Int) -> EventLog.Day { days.filter { $0.key > today - n && $0.key <= today }.values.reduce(.init(), +) }
@@ -493,10 +498,16 @@ public actor Brain {
         return d
     }
 
-    /// Which day it is, the cards answered on it, and of the first reviews of the day those done and those left.
-    public func done() throws -> (day: Int, cards: Int, reviewed: Int, left: Int) {
+    /// About how many reviews tomorrow and each of the six days after will bring (`Feed.forecast`).
+    public func forecast() -> [Double] {
+        let (now, tz) = clock()
+        return learner.feed.forecast(7, now: now, tz: tz, hidden: learner.rest.hidden)
+    }
+
+    /// Which day it is, the cards answered on it, of the first reviews of the day those done and those left, and the seconds those left will take.
+    public func done() throws -> (day: Int, cards: Int, reviewed: Int, left: Int, seconds: Double) {
         let d = try diary()
-        return (d.today, d.now.cards, d.now.kept + d.now.forgotten, d.due[0])
+        return (d.today, d.now.cards, d.now.kept + d.now.forgotten, d.due[0], d.secondsLeft)
     }
 
     /// Right after an answer: how many words were learned today, if this answer made `word` one of them; otherwise nil.

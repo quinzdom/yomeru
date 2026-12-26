@@ -229,6 +229,7 @@ struct CardScreen: View {
                         let isDone = app.goal > 0 && app.done >= app.goal
                         Text(app.goal > 0 ? "\(app.done) / \(app.goal)" : "\(app.done)").foregroundStyle(isDone ? Based.review : Color(Based.ink))
                             .accessibilityLabel(app.goal > 0 ? "今日 \(app.done)枚、目標 \(app.goal)枚" : "今日 \(app.done)枚")
+                        if let t = app.timeLeft { Text("復習あと\(t)").foregroundStyle(Color(Based.soft)) }
                     }
                 }
             }

@@ -210,6 +210,43 @@ public struct MainFeed: FeedModel {
         return (days, again)
     }
 
+    /// About how many words will have their first review of the day tomorrow and on the days after, if every day's reviews are done:
+    /// the due dates known today are not enough, for the words of today come back too. Plays the days through a few times with the
+    /// chances and the schedule of FSRS. New words still to come are not in it.
+    func forecast(_ days: Int, now: Double, tz: Double, hidden: Set<Int>) -> [Double] {
+        let srs = srs(tz), today = srs.dayOf(now), end = today + days
+        func first(_ c: Card) -> Int { max(today, c.dueDay ?? srs.dayOf(c.due)) }
+        let cards = book.cards.filter { !hidden.contains($0.key) && book.seen[$0.key]?.status == .taught && first($0.value) <= end }.sorted { $0.key < $1.key }
+        let checks = book.checks.compactMap { i in hidden.contains(i) ? nil : book.seen[i].flatMap { s in s.checkAt.map { (word: i, day: max(today, srs.dayOf($0)), belief: s.belief) } } }.filter { $0.day <= end }
+        var out = [Double](repeating: 0, count: days), rng = Rng(seed: ["forecast", .number(Double(today))])
+        let runs = max(1, min(10, 3000 / max(1, cards.count + checks.count)))
+        func moment(_ day: Int) -> Double { day == today ? now : srs.dayStart(day) + FSRS.dayMs / 2 }
+        /// One word from the day of its next answer on.
+        func play(_ start: Card, _ day: Int) {
+            var c = start, day = day, at = max(moment(day), start.dueDay == nil ? start.due : 0)
+            while true {
+                c = srs.review(c, rng.next() < (srs.recall(c, now: at) ?? 0) ? .good : .again, now: at, day: day)
+                if let next = c.dueDay {
+                    guard next <= end else { return }
+                    out[next - today - 1] += 1
+                    (day, at) = (next, moment(next))
+                } else { at = c.due } // a repeat on the same day
+            }
+        }
+        for _ in 0..<runs {
+            for (_, c) in cards {
+                let day = first(c)
+                if day > today { out[day - today - 1] += 1 }
+                play(c, day)
+            }
+            for k in checks {
+                if k.day > today { out[k.day - today - 1] += 1 }
+                if rng.next() >= k.belief { play(srs.review(Card(id: words.id[k.word], now: moment(k.day)), .again, now: moment(k.day), day: k.day), k.day) }
+            }
+        }
+        return out.map { $0 / Double(runs) }
+    }
+
     /// The word whose review comes soonest, for when there is nothing else.
     private func ahead(_ hidden: Set<Int>) -> Int {
         var best = -1, soonest = Double.infinity

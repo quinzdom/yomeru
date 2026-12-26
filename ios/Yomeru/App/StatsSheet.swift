@@ -6,6 +6,7 @@ struct StatsSheet: View {
     let app: AppModel
     @State private var diary: Brain.Diary?
     @State private var progress: Brain.Progress?
+    @State private var forecast: [Double] = []
 
     var body: some View {
         ScrollView {
@@ -16,8 +17,9 @@ struct StatsSheet: View {
                     part("答えたカード") {
                         columns((diary.today - 6...diary.today).map { ($0 == diary.today ? "今日" : Self.weekday($0), diary.days[$0]?.cards ?? 0) }, bright: 6, .brand)
                     }
-                    part("これからの復習") {
-                        columns((1...7).map { ($0 == 1 ? "明日" : Self.weekday(diary.today + $0), diary.due[$0]) }, bright: 0, .review)
+                    part("これからの復習の予想") {
+                        let n = forecast.map { Int($0.rounded()) }
+                        columns(n.indices.map { ($0 == 0 ? "明日" : Self.weekday(diary.today + 1 + $0), n[$0]) }, times: n.map { Double($0) * diary.pace }, bright: 0, .review)
                     }
                     part("カレンダー") { calendar(diary) }
                 }
@@ -27,7 +29,7 @@ struct StatsSheet: View {
             .padding(.vertical, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .task { (diary, progress) = (await app.diary(), await app.progress()) }
+        .task { let ahead = await app.forecast(); (diary, progress, forecast) = (await app.diary(), await app.progress(), ahead) }
     }
 
     // MARK: Today
@@ -36,7 +38,14 @@ struct StatsSheet: View {
         let left = d.due[0], done = d.now.kept + d.now.forgotten
         return VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 12) {
-                if left == 0 { Check(progress: 1, width: 7).frame(width: 64, height: 64) } else { Text(left.formatted()).look(64, bold: true) }
+                if left == 0 { Check(progress: 1, width: 7).frame(width: 64, height: 64) } else { 
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(left.formatted()).look(64, bold: true)
+                        Spacer()
+                        Text("約" + AppModel.time(d.secondsLeft)).look(28, bold: true)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                }
                 bar(left == 0 ? 1 : Double(done) / Double(done + left), .review)
                 HStack { Text(left == 0 ? "今日の復習は終わり" : "今日の復習の残り"); Spacer(); Text("\(done.formatted())枚すんだ") }.foregroundStyle(Color.muted)
             }
@@ -109,8 +118,8 @@ struct StatsSheet: View {
         VStack(alignment: .leading, spacing: 16) { Text(title).mark().accessibilityAddTraits(.isHeader); content() }
     }
 
-    /// Seven days side by side, each with its number; one stands out.
-    private func columns(_ days: [(name: String, n: Int)], bright: Int, _ color: Color) -> some View {
+    /// Seven days side by side, each with its number, and for days to come about how long they will take; one stands out.
+    private func columns(_ days: [(name: String, n: Int)], times: [Double]? = nil, bright: Int, _ color: Color) -> some View {
         let most = Double(max(1, days.map(\.n).max() ?? 1))
         return HStack(alignment: .bottom, spacing: Look.gap) {
             ForEach(days.indices, id: \.self) { i in
@@ -118,10 +127,11 @@ struct StatsSheet: View {
                     Text(days[i].n.formatted()).look(13).lineLimit(1).minimumScaleFactor(0.6)
                     (i == bright ? color : color.mix(with: .black, by: 0.45)).frame(height: max(2, 80 * Double(days[i].n) / most))
                     Text(days[i].name).look(13)
+                    if let times { Text(days[i].n > 0 ? AppModel.time(times[i]) : "なし").look(13).lineLimit(1).minimumScaleFactor(0.6) }
                 }
                 .foregroundStyle(i == bright ? Color.ink : .muted)
                 .frame(maxWidth: .infinity)
-                .accessibilityElement().accessibilityLabel("\(days[i].name)、\(days[i].n)枚")
+                .accessibilityElement().accessibilityLabel("\(days[i].name)、\(days[i].n)枚" + (times.map { days[i].n > 0 ? "、約" + AppModel.time($0[i]) : "" } ?? ""))
             }
         }
     }
@@ -206,8 +216,10 @@ struct ReviewRing: View {
             Circle().trim(from: 0, to: share).stroke(.black, lineWidth: 5).rotationEffect(.degrees(-90)).animation(.easeOut(duration: 0.35), value: share)
             Text("\(app.toReview)").font(Look.font(17, bold: true)).monospacedDigit().offset(y: 2).minimumScaleFactor(0.5).padding(7)
         }
-        .lineLimit(1).frame(width: 50, height: 50).padding(7).contentShape(.rect)
-        .accessibilityElement().accessibilityLabel("今日の復習、残り\(app.toReview)枚")
+        .lineLimit(1).frame(width: 50, height: 50).padding(7)
+        .overlay(alignment: .bottom) { if let t = app.timeLeft { Text(t).font(Look.font(13, bold: true)).monospacedDigit().fixedSize().offset(y: 14) } }
+        .padding(.bottom, app.timeLeft == nil ? 0 : 14).contentShape(.rect)
+        .accessibilityElement().accessibilityLabel("今日の復習、残り\(app.toReview)枚" + (app.timeLeft.map { "、\($0)" } ?? ""))
     }
 }
 

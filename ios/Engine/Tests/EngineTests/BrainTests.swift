@@ -181,7 +181,7 @@ struct BrainTests {
 
     @Test func diaryCountsEveryDay() async throws {
         let clock = Clock(), b = try brain(scratch(), clock)
-        var rng = Rng(seed: "diary"), days: [Int: EventLog.Day] = [:], last: [Int: Int] = [:], before = (day: 0, left: 0), firsts = 0
+        var rng = Rng(seed: "diary"), days: [Int: EventLog.Day] = [:], last: [Int: Int] = [:], before = (day: 0, left: 0), firsts = 0, dueOn: [Int: Int] = [:]
         #expect(try await b.diary().days.isEmpty)
         for i in 0..<900 {
             if i % 90 == 89 { clock.now += 86_400_000 * Double(1 + i % 3) }
@@ -197,6 +197,8 @@ struct BrainTests {
             if isFirst { firsts += 1 }
             before = (day, now.left)
             if card.proposal.purpose == .review, let l = last[card.word], l < day { if known { d.kept += 1 } else { d.forgotten += 1 } }
+            if isFirst { dueOn[card.word] = day }
+            if dueOn[card.word] == day { d.reviewing += i % 50 == 0 ? 60 : 2 } // its repeats too
             (days[day], last[card.word]) = (d, day)
             if i % 40 == 0 { #expect(now.day == day && now.cards == d.cards && now.reviewed == d.kept + d.forgotten) }
         }
@@ -204,8 +206,45 @@ struct BrainTests {
         #expect(d.days == days && d.days.count > 8)
         #expect(d.last(1) == d.now && d.last(10_000).cards == days.values.reduce(0) { $0 + $1.cards })
         #expect(d.last(10_000).kept > 20 && d.last(10_000).forgotten > 5)
+        // Nobody's pace yet: 10 seconds; then their own, and a day takes its cards times that.
+        #expect(Brain.Diary().pace == 10 && d.last(14).reviewing > 0 && d.pace > 2 && d.pace < 10)
+        #expect(try await b.done().seconds == d.secondsLeft && d.secondsLeft == Double(d.due[0]) * d.pace)
         let all = await b.state.feed.cards.count
         #expect(d.due.reduce(0, +) > 0 && d.again <= all && firsts > 25)
+    }
+
+    /// The forecast against days really played: every review done, answered with the chances of FSRS, no new words.
+    @Test func forecastMatchesPlayedDays() async throws {
+        let clock = Clock(), b = try brain(scratch(), clock)
+        #expect(await b.forecast() == [Double](repeating: 0, count: 7))
+        try await b.rehearse(1500, level: 0)
+        let guess = await b.forecast(), start = await b.state.feed, tz = clock.tz, runs = 12
+        #expect(await b.state.feed == start)
+        var played = [Double](repeating: 0, count: 7)
+        for run in 0..<runs {
+            var feed = start, rng = Rng(seed: ["played", .number(Double(run))]), now = clock.now
+            let srs = Scheduler(.init(tzOffsetMinutes: tz)), today = srs.dayOf(now)
+            for day in today...today + 7 {
+                if day > today { now = srs.dayStart(day) + FSRS.dayMs / 2 }
+                if day > today { played[day - today - 1] += Double(feed.coming(now: now, tz: tz, hidden: []).days.count { $0 == day }) }
+                while srs.dayOf(now) == day {
+                    let p = feed.next(now: now, tz: tz, hidden: [], rng: &rng)
+                    if p.purpose == .review, p.rule == nil {
+                        feed.answer(Answer(word: p.word, known: rng.next() < (feed.cards[p.word].flatMap { srs.recall($0, now: now) } ?? p.p), now: now, tz: tz))
+                        now += 5000
+                    } else { // nothing is due: wait for the next repeat, if one comes today
+                        feed.book.pending = nil
+                        guard let next = feed.cards.values.filter({ $0.dueDay == nil && $0.due > now }).map(\.due).min(), srs.dayOf(next) == day else { break }
+                        now = next
+                    }
+                }
+            }
+        }
+        played = played.map { $0 / Double(runs) }
+        let a = guess.reduce(0, +), c = played.reduce(0, +)
+        #expect(c > 50 && abs(a - c) / c < 0.1, "\(guess) \(played)")
+        for (x, y) in zip(guess, played) { #expect(abs(x - y) < max(8, 0.25 * y), "\(guess) \(played)") }
+        print("FORECAST", guess.map { Int($0.rounded()) }, "played", played.map { Int($0.rounded()) })
     }
 
     @Test func maturityCountsEveryCard() async throws {

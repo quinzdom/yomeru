@@ -82,7 +82,7 @@ final class AppModel {
             if let n = Self.argument("-YomeruMeasure").flatMap(Int.init) { _ = try await b.measure(n) }
             #endif
             brain = b
-            if let d = try? await b.done() { (day, done, reviewed, toReview) = d }
+            if let d = try? await b.done() { (day, done, reviewed, toReview, secondsLeft) = d }
             markReached() // before the first card: no reward for what was done earlier
             let first = await b.start()
             put(first)
@@ -168,6 +168,15 @@ final class AppModel {
     /// Of the first reviews of the day, those done and those left. A word that comes back the same day does not count again.
     private(set) var reviewed = 0
     private(set) var toReview = 0
+    private var secondsLeft = 0.0
+    /// About how long the reviews left today will take; nil when none is left.
+    var timeLeft: String? { toReview > 0 ? "約" + Self.time(secondsLeft) : nil }
+    /// No finer than the estimate is good for: minutes up to ten, then steps of five, over an hour of ten.
+    static func time(_ seconds: Double) -> String {
+        let m = seconds / 60, step = m <= 10 ? 1.0 : m < 57.5 ? 5 : 10
+        let n = m <= 10 ? max(1, Int(m.rounded(.up))) : Int((m / step).rounded() * step)
+        return n < 60 ? "\(n)分" : n % 60 == 0 ? "\(n / 60)時間" : "\(n / 60)時間\(n % 60)分"
+    }
     @ObservationIgnored private(set) var day = 0
     /// Days on which the goal of that time was reached. They stay, whatever the goal is later.
     private(set) var reached = Set(UserDefaults.standard.array(forKey: "goalDays") as? [Int] ?? [])
@@ -176,7 +185,7 @@ final class AppModel {
 
     private func count() async {
         guard let d = try? await brain?.done() else { return }
-        (day, done, reviewed, toReview) = d
+        (day, done, reviewed, toReview, secondsLeft) = d
         if markReached() { goalTurn += 1 }
     }
 
@@ -298,6 +307,7 @@ final class AppModel {
     }
 
     func diary() async -> Brain.Diary? { try? await brain?.diary() }
+    func forecast() async -> [Double] { await brain?.forecast() ?? [] }
     func progress() async -> Brain.Progress? { try? await brain?.progress() }
 
     /// Shown from the first card on; before any answer it is the guess for an average person.

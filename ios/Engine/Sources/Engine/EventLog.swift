@@ -143,11 +143,13 @@ public final class EventLog {
         public var right = 0, wrong = 0, seconds = 0.0
         /// Of these, words that were last answered on an earlier day: what stayed in memory.
         public var kept = 0, forgotten = 0
+        /// The time those words took on this day, with every repeat after a miss.
+        public var reviewing = 0.0
         public var cards: Int { right + wrong }
         public init() {}
         public static func + (a: Day, b: Day) -> Day {
             var d = a
-            (d.right, d.wrong, d.seconds, d.kept, d.forgotten) = (a.right + b.right, a.wrong + b.wrong, a.seconds + b.seconds, a.kept + b.kept, a.forgotten + b.forgotten)
+            (d.right, d.wrong, d.seconds, d.kept, d.forgotten, d.reviewing) = (a.right + b.right, a.wrong + b.wrong, a.seconds + b.seconds, a.kept + b.kept, a.forgotten + b.forgotten, a.reviewing + b.reviewing)
             return d
         }
     }
@@ -159,15 +161,16 @@ public final class EventLog {
                 min(max(coalesce(json_extract(payload, '$.gradeMs'), 0), 0), 60000) as ms, json_extract(payload, '$.purpose') = 'review' as review
               from events e where type = 'answer' and not exists
                 (select 1 from events u where u.type = 'undo' and json_extract(u.payload, '$.card') = json_extract(e.payload, '$.card'))),
-            b as (select *, review and lag(day) over (partition by word_id order by ts, id) < day as later from a)
-            select day, total(known), count(*), total(ms), total(later and known), total(later and not known) from b group by day
+            b as (select *, review and lag(day) over (partition by word_id order by ts, id) < day as later from a),
+            c as (select *, max(later) over (partition by word_id, day) as due from b)
+            select day, total(known), count(*), total(ms), total(later and known), total(later and not known), total(case when due then ms end) from c group by day
             """)
         s.bind(shift)
         var out: [Int: Day] = [:]
         while try s.step() {
             var d = Day()
             (d.right, d.seconds, d.kept, d.forgotten) = (Int(s.double(1)), s.double(3) / 1000, Int(s.double(4)), Int(s.double(5)))
-            d.wrong = s.int(2) - d.right
+            (d.wrong, d.reviewing) = (s.int(2) - d.right, s.double(6) / 1000)
             out[s.int(0)] = d
         }
         return out
