@@ -259,10 +259,14 @@ struct BrainTests {
         let m = await b.maturity()
         #expect(m.total == (await b.state.feed.cards.count))
         #expect(m.fresh > 0 && m.young > 0 && m.mature > 0, "\(m)")
-        // Whole days there, study days here: a word can be on the other side of a border by one day.
-        let days = await b.intervals()
-        #expect(days == days.sorted() && days.count <= m.total && days.count > m.total / 2 && days.first ?? -1 >= 0)
-        #expect(days.count { $0 > 21 } <= m.mature && days.count { $0 >= 20 } >= days.count - m.fresh - m.young)
+        // A review n days later comes at the start of its day: between n - 1 and n whole days after the answer.
+        // So maturity counts a word with n = 1 as fresh and one with n = 21 as young, unless it was answered just as its day began.
+        let days = await b.intervals(), feed = await b.state.feed
+        #expect(days == days.sorted() && days.first == 0 && days.count == feed.cards.keys.count { feed.book.seen[$0]?.status == .taught })
+        let others = m.total - days.count // cards of words not in review: only maturity counts them
+        #expect(days.count { $0 > 21 } <= m.mature && m.mature <= days.count { $0 >= 21 } + others, "\(m) \(days)")
+        #expect(days.count { $0 < 1 } <= m.fresh && m.fresh <= days.count { $0 <= 1 } + others, "\(m) \(days)")
+        print("INTERVALS", days.count, "of", m, "over 21:", days.count { $0 > 21 }, "from 21:", days.count { $0 >= 21 }, "0:", days.count { $0 < 1 }, "to 1:", days.count { $0 <= 1 })
     }
 
     @Test func definitionFollowsTheSentence() throws {
