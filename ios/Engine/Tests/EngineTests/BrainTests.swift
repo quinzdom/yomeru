@@ -181,7 +181,7 @@ struct BrainTests {
 
     @Test func diaryCountsEveryDay() async throws {
         let clock = Clock(), b = try brain(scratch(), clock)
-        var rng = Rng(seed: "diary"), days: [Int: EventLog.Day] = [:], last: [Int: Int] = [:], before = (day: 0, left: 0), firsts = 0, dueOn: [Int: Int] = [:]
+        var rng = Rng(seed: "diary"), days: [Int: EventLog.Day] = [:], last: [Int: Int] = [:], before = (day: 0, left: 0), firsts = 0, dueOn: [Int: Int] = [:], metOn: [Int: Int] = [:]
         #expect(try await b.diary().days.isEmpty)
         for i in 0..<900 {
             if i % 90 == 89 { clock.now += 86_400_000 * Double(1 + i % 3) }
@@ -199,6 +199,8 @@ struct BrainTests {
             if card.proposal.purpose == .review, let l = last[card.word], l < day { if known { d.kept += 1 } else { d.forgotten += 1 } }
             if isFirst { dueOn[card.word] = day }
             if dueOn[card.word] == day { d.reviewing += i % 50 == 0 ? 60 : 2 } // its repeats too
+            if card.proposal.purpose == .teach, last[card.word] == nil { d.met += 1; metOn[card.word] = day }
+            if metOn[card.word] == day { d.meeting += i % 50 == 0 ? 60 : 2 }
             (days[day], last[card.word]) = (d, day)
             if i % 40 == 0 { #expect(now.day == day && now.cards == d.cards && now.reviewed == d.kept + d.forgotten) }
         }
@@ -208,6 +210,7 @@ struct BrainTests {
         #expect(d.last(10_000).kept > 20 && d.last(10_000).forgotten > 5)
         // Nobody's pace yet: 10 seconds; then their own, and a day takes its cards times that.
         #expect(Brain.Diary().pace == 10 && d.last(14).reviewing > 0 && d.pace > 2 && d.pace < 10)
+        #expect(Brain.Diary().newPace == 10 && d.last(14).met > 0 && d.newPace > 2 && d.newPace < 10)
         #expect(try await b.done().seconds == d.secondsLeft && d.secondsLeft == Double(d.due[0]) * d.pace)
         let all = await b.state.feed.cards.count
         #expect(d.due.reduce(0, +) > 0 && d.again <= all && firsts > 25)
@@ -508,7 +511,7 @@ struct SpeedTests {
     let card = await b.start()
     #expect(card.proposal.purpose == .level || card.spelling == "躰")
     let all = try #require(await b.books().last)
-    #expect(all.chapters.map(\.left) == [1, 1])
+    #expect(all.chapters.map(\.left) == [1, 1] && all.pace > 0 && all.pace <= 10)
     // Of 20 running words three have a card: at worst 85% can be read, and marks above need words, never fewer for a higher one.
     #expect(all.readable >= 0.85 && all.readable < 1 && all.chapters[0].readable >= 0.9)
     #expect(all.marks.map(\.words) == all.marks.map(\.words).sorted() && all.marks.last?.words ?? 0 >= 1)

@@ -145,11 +145,14 @@ public final class EventLog {
         public var kept = 0, forgotten = 0
         /// The time those words took on this day, with every repeat after a miss.
         public var reviewing = 0.0
+        /// Words taught on this day for the first time, and the time they took on it, with every repeat.
+        public var met = 0, meeting = 0.0
         public var cards: Int { right + wrong }
         public init() {}
         public static func + (a: Day, b: Day) -> Day {
             var d = a
             (d.right, d.wrong, d.seconds, d.kept, d.forgotten, d.reviewing) = (a.right + b.right, a.wrong + b.wrong, a.seconds + b.seconds, a.kept + b.kept, a.forgotten + b.forgotten, a.reviewing + b.reviewing)
+            (d.met, d.meeting) = (a.met + b.met, a.meeting + b.meeting)
             return d
         }
     }
@@ -158,12 +161,14 @@ public final class EventLog {
     public func days(shift: Double) throws -> [Int: Day] {
         let s = try db.prepare("""
             with a as (select word_id, cast((ts + ?) / 86400000 as integer) as day, json_extract(payload, '$.known') as known, ts, id,
-                min(max(coalesce(json_extract(payload, '$.gradeMs'), 0), 0), 60000) as ms, json_extract(payload, '$.purpose') = 'review' as review
+                min(max(coalesce(json_extract(payload, '$.gradeMs'), 0), 0), 60000) as ms, json_extract(payload, '$.purpose') = 'review' as review, json_extract(payload, '$.purpose') = 'teach' as teach
               from events e where type = 'answer' and not exists
                 (select 1 from events u where u.type = 'undo' and json_extract(u.payload, '$.card') = json_extract(e.payload, '$.card'))),
-            b as (select *, review and lag(day) over (partition by word_id order by ts, id) < day as later from a),
-            c as (select *, max(later) over (partition by word_id, day) as due from b)
-            select day, total(known), count(*), total(ms), total(later and known), total(later and not known), total(case when due then ms end) from c group by day
+            b as (select *, review and lag(day) over (partition by word_id order by ts, id) < day as later,
+                teach and lag(day) over (partition by word_id order by ts, id) is null as first from a),
+            c as (select *, max(later) over (partition by word_id, day) as due, max(first) over (partition by word_id, day) as new from b)
+            select day, total(known), count(*), total(ms), total(later and known), total(later and not known), total(case when due then ms end),
+              total(first), total(case when new then ms end) from c group by day
             """)
         s.bind(shift)
         var out: [Int: Day] = [:]
@@ -171,6 +176,7 @@ public final class EventLog {
             var d = Day()
             (d.right, d.seconds, d.kept, d.forgotten) = (Int(s.double(1)), s.double(3) / 1000, Int(s.double(4)), Int(s.double(5)))
             (d.wrong, d.reviewing) = (s.int(2) - d.right, s.double(6) / 1000)
+            (d.met, d.meeting) = (Int(s.double(7)), s.double(8) / 1000)
             out[s.int(0)] = d
         }
         return out

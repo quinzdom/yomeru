@@ -158,15 +158,17 @@ public actor Brain {
     public static let shares = [0.9, 0.95, 0.98, 0.99, 1]
     public struct Book: Sendable, Identifiable {
         public var title: String, author: String, chapters: [Chapter], readable: Double, marks: [Mark]
+        /// Seconds a word still to be shown takes on its first day (`Diary.newPace`).
+        public var pace: Double
         public var id: String { title }
     }
 
     public func books() -> [Book] {
-        let (now, tz) = clock(), p = learner.feed.chances(now: now, tz: tz)
-        return content.novels.indices.map { book($0, p) }
+        let (now, tz) = clock(), p = learner.feed.chances(now: now, tz: tz), pace = ((try? diary()) ?? Diary()).newPace
+        return content.novels.indices.map { book($0, p, pace) }
     }
 
-    private func book(_ n: Int, _ p: [Double]) -> Book {
+    private func book(_ n: Int, _ p: [Double], _ pace: Double) -> Book {
         let novel = content.novels[n], (plan, chapters) = plans[n], words = content.words
         var unread = [Double](repeating: 0, count: chapters.count), gain: [Int: Double] = [:]
         for x in content.counts(n) where unread.indices.contains(x.chapter) {
@@ -190,7 +192,7 @@ public actor Brain {
                     block: WordBlock(id: i, words: x.1.map { MapWord(id: $0, spelling: words.w[$0], chance: p[$0], standing: learner.feed.standing(of: $0)) }),
                     readable: 1 - unread[i] / Double(max(1, size[i])), reach: next < 0 ? 1 : places[next] ?? 0)
         }
-        return Book(title: novel.title, author: novel.author, chapters: parts, readable: 1 - missing / all, marks: marks)
+        return Book(title: novel.title, author: novel.author, chapters: parts, readable: 1 - missing / all, marks: marks, pace: pace)
     }
 
     /// How many chapters of the novel that is followed, from the first, have had all their words shown; and the title of the last of these.
@@ -483,6 +485,8 @@ public actor Brain {
         /// Seconds one due word takes on its day, repeats after a miss included: this person's last 14 days, and as long as those hold
         /// few reviews mostly the 10 seconds first measured (73 reviews, 2026-12-26).
         public var pace: Double { let d = last(14); return (20 * 10 + d.reviewing) / Double(20 + d.kept + d.forgotten) }
+        /// The same for a new word on the day it is first shown. Its reviews on later days are not in it.
+        public var newPace: Double { let d = last(14); return (20 * 10 + d.meeting) / Double(20 + d.met) }
         /// About how long the reviews left today will take.
         public var secondsLeft: Double { Double(due[0]) * pace }
         public var now: EventLog.Day { days[today] ?? .init() }

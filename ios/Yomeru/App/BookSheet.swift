@@ -52,7 +52,7 @@ struct BookSheet: View {
         let (n, left) = Self.size(b), isOn = app.follows == b.title
         return Button { open = b.id } label: {
             VStack(alignment: .leading, spacing: 6) {
-                progress(b.title, n, left, b.readable)
+                progress(b.title, n, left, b.pace, b.readable)
                 Text(b.author + (isOn ? "　この本の言葉を先に出しています" : "")).look(13).foregroundStyle(isOn ? Color.brand : .muted)
             }
             .contentShape(.rect)
@@ -64,9 +64,13 @@ struct BookSheet: View {
     @ViewBuilder private func chapters(_ b: Brain.Book) -> some View {
         let (n, left) = Self.size(b)
         reading(b).padding(.bottom, 8)
-        progress("本全体", n, left).accessibilityElement(children: .combine).padding(.bottom, 16)
+        VStack(alignment: .leading, spacing: 8) {
+            progress("本全体", n, left, b.pace)
+            if left > 0 { Text("時間は言葉を初めて見る日の分です。次の日からの復習は入っていません。").look(13).foregroundStyle(Color.muted) }
+        }
+        .accessibilityElement(children: .combine).padding(.bottom, 16)
         ForEach(b.chapters) { c in
-            Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left, c.readable, c.reach).contentShape(.rect) }
+            Button { chosen = c } label: { progress(c.title, c.block.words.count, c.left, b.pace, c.readable, c.reach).contentShape(.rect) }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
         }
@@ -97,7 +101,8 @@ struct BookSheet: View {
     private static func about(_ n: Int) -> Int { n < 20 ? n : Int((Double(n) / 10).rounded()) * 10 }
 
     /// Words shown, or surely known before, of all the words written with kanji. Full when none is left to show.
-    private func progress(_ title: String, _ n: Int, _ left: Int, _ readable: Double? = nil, _ reach: Double = 0) -> some View {
+    /// `pace`: seconds for each word that is left.
+    private func progress(_ title: String, _ n: Int, _ left: Int, _ pace: Double, _ readable: Double? = nil, _ reach: Double = 0) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Text(title).lineLimit(1)
@@ -107,11 +112,11 @@ struct BookSheet: View {
             Color.line.frame(height: 6).overlay(alignment: .leading) { (left == 0 ? Color.review : .brand).scaleEffect(x: Double(n - left) / Double(max(1, n)), anchor: .leading) }
             HStack {
                 Text("\((n - left).formatted()) / \(n.formatted())語")
-                if left > 0, reach >= 0.01 { Text("章の\(Int(reach * 100))%まで見た").foregroundStyle(Color.brand) }
                 Spacer()
-                Text(left == 0 ? "全部見た" : "あと\(left.formatted())語")
+                Text(left == 0 ? "全部見た" : "あと\(left.formatted())語　約\(AppModel.time(Double(left) * pace))")
             }
             .look(13).foregroundStyle(Color.muted)
+            if left > 0, reach >= 0.01 { Text("章の\(Int(reach * 100))%まで見た").look(13).foregroundStyle(Color.brand) }
         }
     }
 }
