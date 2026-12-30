@@ -16,3 +16,7 @@ xcuserdata/
 .DS_Store
 *.log
 appstore/source/vo/
+# Licensed fonts and notes on other people's writing.
+*.otf
+*.ttf
+research/justinmath-notes.md
